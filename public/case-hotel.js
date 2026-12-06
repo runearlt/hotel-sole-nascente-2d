@@ -13,19 +13,69 @@ export function blankCaseHotel() { return { demand: null, mr: null, elasticity: 
 export const caseHotelComplete = progress => !!(progress.demand && progress.mr && progress.elasticity && progress.interpretation);
 export const caseHotelStage = progress => progress.editing || stages.find(([key]) => !progress[key])?.[0] || 'complete';
 
+const fmtCoef = n => String(Number(n));
+const numberInput = (name, label, extra = '') => `<label class="wb-slot"><input name="${name}" type="number" step="any" required inputmode="decimal" aria-label="${label}" ${extra}><small>${label}</small></label>`;
+
+function stepper(progress, stage) {
+  return `<nav class="hotel-part-track wb-steps" aria-label="Hotel case steps">${stages.map(([key, label], i) => {
+    const done = !!progress[key], current = key === stage;
+    const inner = `<b aria-hidden="true">${done ? '✓' : i + 1}</b><span>${label}</span>`;
+    return done ? `<button type="button" class="wb-step done${current ? ' active' : ''}" data-case-step="${key}" title="Review ${label}" ${current ? 'aria-current="step"' : ''}>${inner}</button>`
+      : `<span class="wb-step${current ? ' active' : ''}" ${current ? 'aria-current="step"' : ''}>${inner}</span>`;
+  }).join('')}</nav>`;
+}
+
+function evidence(interviewed) {
+  const lucia = interviewed.includes('price') || interviewed.includes('bookings'), marco = interviewed.includes('other');
+  const row = (who, have, price, rooms) => have
+    ? `<tr><th scope="row">${who}</th><td>€${price}</td><td>${rooms}</td></tr>`
+    : `<tr class="missing"><th scope="row">${who}</th><td colspan="2">Not collected yet · ask ${who}</td></tr>`;
+  return `<table class="wb-given"><caption>Your evidence</caption><thead><tr><th></th><th>Price P</th><th>Rooms requested Q</th></tr></thead><tbody>${row('Lucia', lucia, HOTEL_DEMO.observations[0].price, HOTEL_DEMO.observations[0].requested)}${row('Marco', marco, HOTEL_DEMO.observations[1].price, HOTEL_DEMO.observations[1].requested)}</tbody></table>`;
+}
+
+function card(n, title, goal, body, progress, esc) {
+  const fb = progress.feedback ? `<p class="wb-feedback ${progress.feedbackOk ? 'ok' : 'retry'}" role="status">${esc(progress.feedback)}</p>` : '';
+  const back = progress.editing ? '<button type="button" class="wb-link" data-action="finish-review">← Back to the current step</button>' : '';
+  // Praise for the step just finished goes on top; a "try again" sits next to the button the student just used.
+  return `<section class="wb-card">${progress.feedbackOk ? fb : ''}<header><p class="wb-kicker">Step ${n} of 4${progress.editing ? ' · reviewing saved work' : ''}</p><h2>${title}</h2><p>${goal}</p></header>${body}${progress.feedbackOk ? '' : fb}${back}</section>`;
+}
+
 export function caseHotelTask(progress, interviewed, esc) {
   const stage = caseHotelStage(progress);
-  let body = `<div class="hotel-part-track">${stages.map(([key, label], i) => `<span class="${progress[key] ? 'done' : key === stage ? 'active' : ''}"><b aria-hidden="true">${progress[key] ? '✓' : i + 1}</b>${label}</span>`).join('')}</div><p class="muted">Main hotel case · Prices are in EUR per room-night. Q is rooms requested for one night; sales cannot exceed 80. Bakery and wine are separate optional exercises.</p>`;
-  const evidence = [['price', 'Lucia: reference price'], ['bookings', 'Lucia: reference bookings'], ['other', 'Marco: comparison observation'], ['comparable', 'Marco: comparable conditions'], ['full', 'Elena: capacity'], ['costs', 'Elena: missing cost information']];
-  if (stage === 'demand' && !evidence.slice(0, 3).every(([id]) => interviewed.includes(id))) body += '<p class="notice">Find the two price–quantity observations by talking to Lucia and Marco. Calculate the demand function yourself, on paper or in your own software, then enter it below. You can submit work you have already calculated.</p>';
-  body += `<div class="button-row" aria-label="Review saved hotel work">${stages.filter(([key]) => progress[key]).map(([key, label]) => `<button type="button" class="button secondary" data-case-step="${key}">Review ${label}</button>`).join('')}${progress.editing ? '<button type="button" class="button secondary" data-action="finish-review">Back to current step</button>' : ''}</div>`;
-  const feedback = progress.feedback ? `<p class="notice" role="status">${esc(progress.feedback)}</p>` : '';
-  if (stage === 'demand') return body + `<h2>Exercise 1 · Enter your demand values</h2><p>Using Lucia’s and Marco’s observations, calculate inverse demand yourself in the form <code>P(Q) = a + bQ</code>. Enter the two values separately below. P is EUR per room-night; Q is rooms requested for one night.</p><form data-form="case-hotel-demand"><div class="field-grid"><label class="field" for="demand-intercept">Intercept a<input id="demand-intercept" name="intercept" type="number" step="any" required></label><label class="field" for="demand-slope">Slope b (include its sign)<input id="demand-slope" name="slope" type="number" step="any" required></label></div><p class="muted">Enter numbers only, with at least four decimal places where needed. Do not type the full equation. Both values must be correct to unlock Exercise 2: total and marginal revenue.</p><button class="button">Check my values and continue</button></form>${feedback}`;
-  if (stage === 'mr' && progress.demand) return body + `<h2>Build TR and MR</h2><p>Your checked inverse-demand function: <code>P(Q) = ${esc(progress.demand.intercept)} + (${esc(progress.demand.slope)})Q</code>.</p><p>Use <code>TR(Q) = aQ + dQ²</code> and <code>MR(Q) = a + cQ</code>, where a is your checked intercept. These describe uncapped demand revenue, not profit. Calculate the coefficients yourself; enter decimals to four places.</p><form data-form="case-hotel-mr"><div class="field-grid"><label class="field">Coefficient d in TR<input name="tr" type="number" step="any" required></label><label class="field">Coefficient c in MR<input name="mr" type="number" step="any" required></label></div><button class="button">Check my functions</button></form>${feedback}`;
-  if (stage === 'elasticity') return body + `<h2>Compare price sensitivity</h2><p>Calculate point price elasticity of requested rooms at €170 using the inverse-demand estimate. Report a signed value to two decimal places. Distinguish the inverse slope dP/dQ from dQ/dP.</p><form data-form="case-hotel-elasticity"><label class="field">Price elasticity at €170<input name="value" type="number" step="any" required></label><label class="field">Explain the percentage relationship, its implications for a small price change, and your assumptions.<textarea name="explanation" minlength="60" required></textarea></label><p class="muted">The number is checked automatically; your explanation is saved for instructor review.</p><button class="button">Check elasticity</button></form>${feedback}`;
-  if (stage === 'interpretation') return body + `<h2>Test a room rate</h2><p>Choose a price from €110 to €220. Predict requested rooms, rooms sold and room revenue. Requests can be fractional in this continuous classroom model; sales are capped at 80. Keep other demand conditions fixed.</p><form data-form="case-hotel-advice"><label class="field">Chosen price (€)<input name="price" type="number" min="110" max="220" step="0.01" required></label><div class="field-grid"><label class="field">Predicted rooms requested<input name="predictedRequested" type="number" min="0" step="any" required></label><label class="field">Predicted rooms sold<input name="predictedSold" type="number" min="0" max="80" step="any" required></label><label class="field">Predicted room revenue (€)<input name="predictedRevenue" type="number" min="0" step="any" required></label></div><label class="field">Does maximum room revenue establish maximum profit?<select name="profitClaim" required><option value="">Choose</option><option value="no">No, operating costs are missing</option><option value="yes">Yes</option></select></label><label class="field">Defend your choice using demand, capacity and uncertainty. What would you keep or revise?<textarea name="reflection" minlength="80" required></textarea></label><button class="button">Test and save my rate</button></form>${feedback}`;
+  const head = `${stepper(progress, stage)}<p class="wb-context">Main hotel case · EUR per room-night · Q is rooms requested for one night · at most 80 rooms can be sold.</p>`;
+  if (stage === 'demand') {
+    const missing = !((interviewed.includes('price') || interviewed.includes('bookings')) && interviewed.includes('other'));
+    return head + card(1, 'Find the demand line', 'Use the two observations to work out the straight line through them. Calculate on paper or in your own software, then enter the two values.',
+      `${evidence(interviewed)}${missing ? '<p class="wb-tip">Talk to Lucia and Marco to collect both observations. You can still enter values you have already worked out.</p>' : ''}
+      <form data-form="case-hotel-demand" class="wb-form"><div class="wb-equation"><span class="wb-term">P(Q) =</span>${numberInput('intercept', 'a · intercept (€)', 'id="demand-intercept"')}<span class="wb-op">+</span>${numberInput('slope', 'b · slope, with sign', 'id="demand-slope"')}<span class="wb-term">× Q</span></div>
+      <p class="wb-note">Use at least four decimal places where needed, for example −0.1234.</p><div class="wb-actions"><button class="button">Check my line</button></div></form>`, progress, esc);
+  }
+  if (stage === 'mr' && progress.demand) {
+    const a = esc(fmtCoef(progress.demand.intercept));
+    return head + card(2, 'Build total and marginal revenue', 'Multiply demand by Q to get total revenue, then find marginal revenue. These describe revenue from requests before the 80-room limit, not profit.',
+      `<div class="wb-given-line"><span>Your demand line</span><code>P(Q) = ${a} + (${esc(fmtCoef(progress.demand.slope))})Q</code></div>
+      <form data-form="case-hotel-mr" class="wb-form"><div class="wb-equation"><span class="wb-term">TR(Q) =</span><span class="wb-fixed">${a}·Q</span><span class="wb-op">+</span>${numberInput('tr', 'd · Q² coefficient')}<span class="wb-term">× Q²</span></div>
+      <div class="wb-equation"><span class="wb-term">MR(Q) =</span><span class="wb-fixed">${a}</span><span class="wb-op">+</span>${numberInput('mr', 'c · Q coefficient')}<span class="wb-term">× Q</span></div>
+      <p class="wb-note">Enter decimals to four places.</p><div class="wb-actions"><button class="button">Check TR and MR</button></div></form>`, progress, esc);
+  }
+  if (stage === 'elasticity') return head + card(3, 'Measure price sensitivity at €170', 'Calculate the point price elasticity of rooms requested at €170. Watch the direction: your line gives dP/dQ, elasticity needs dQ/dP.',
+    `<div class="wb-given-line"><span>At the reference price</span><code>P = €${HOTEL_DEMO.referencePrice}, Q = ${HOTEL_DEMO.observations[0].requested} rooms requested</code></div>
+    <form data-form="case-hotel-elasticity" class="wb-form"><div class="wb-equation"><span class="wb-term">ε = (dQ/dP) × (P / Q) =</span>${numberInput('value', 'signed, 2 decimals')}</div>
+    <label class="field wb-explain">In your own words: what does this number mean for a small price change, and what are you assuming?<textarea name="explanation" minlength="60" required placeholder="A 1% price rise would…"></textarea></label>
+    <p class="wb-note">The number is checked automatically. Your explanation is saved for your instructor.</p><div class="wb-actions"><button class="button">Check elasticity</button></div></form>`, progress, esc);
+  if (stage === 'interpretation') return head + card(4, 'Test a room rate of your own', 'Pick a nightly price between €110 and €220 and predict what happens. Requests can be fractional in this model; sales stop at 80 rooms.',
+    `<form data-form="case-hotel-advice" class="wb-form"><ol class="wb-flow">
+      <li><label class="field">Your price (€)<input name="price" type="number" min="110" max="220" step="0.01" required inputmode="decimal"></label></li>
+      <li><label class="field">Rooms requested<input name="predictedRequested" type="number" min="0" step="any" required inputmode="decimal"></label></li>
+      <li><label class="field">Rooms sold (max 80)<input name="predictedSold" type="number" min="0" max="80" step="any" required inputmode="decimal"></label></li>
+      <li><label class="field">Room revenue (€)<input name="predictedRevenue" type="number" min="0" step="any" required inputmode="decimal"></label></li></ol>
+      <label class="field">Does the highest room revenue mean the highest profit?<select name="profitClaim" required><option value="">Choose an answer</option><option value="no">No, operating costs are missing</option><option value="yes">Yes</option></select></label>
+      <label class="field wb-explain">Defend your rate using demand, capacity and what you don’t know. What would you keep or change?<textarea name="reflection" minlength="80" required></textarea></label>
+      <div class="wb-actions"><button class="button">Test and save my rate</button></div></form>`, progress, esc);
   const decision = progress.interpretation;
-  return body + `<h2>Hotel case completed</h2><p>You derived TR/MR, calculated price elasticity and tested a room rate. Written reasoning awaits instructor review.</p><div class="notice">Your rate: ${eur(decision.price)} · ${decision.requested.toFixed(2)} rooms requested · ${decision.sold.toFixed(2)} sold · ${eur(decision.revenue)} room revenue.</div><p>${esc(decision.reflection)}</p><p class="muted">Uncapped MR is not the marginal revenue of capped sales. Operating costs are unknown, so these results do not establish maximum profit. Export or print your notebook and try optional extensions if you wish.</p>${hotelDebrief(progress, esc)}`;
+  return head + `<section class="wb-card wb-done"><header><p class="wb-kicker">All 4 steps complete</p><h2>Hotel case completed</h2><p>Your written reasoning is saved for instructor review. Select any step above to look at it again.</p></header>
+    <dl class="wb-summary"><div><dt>Your rate</dt><dd>${eur(decision.price)}</dd></div><div><dt>Requested</dt><dd>${decision.requested.toFixed(2)}</dd></div><div><dt>Sold</dt><dd>${decision.sold.toFixed(2)}</dd></div><div><dt>Room revenue</dt><dd>${eur(decision.revenue)}</dd></div></dl>
+    <blockquote>${esc(decision.reflection)}</blockquote><p class="wb-note">Uncapped MR is not the marginal revenue of capped sales, and operating costs are unknown, so these results do not establish maximum profit. Export or print your notebook and try the optional extensions if you wish.</p>${hotelDebrief(progress, esc)}</section>`;
 }
 
 export function evaluateCaseHotel(formName, values, progress) {

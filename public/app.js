@@ -392,6 +392,7 @@ function handleForm(form) {
     const result = evaluateCaseHotel(form.dataset.form, values, state.caseHotel);
     if (!result) return;
     state.caseHotel.feedback = result.feedback;
+    state.caseHotel.feedbackOk = !!result.accepted;
     if (result.accepted) {
       delete state.drafts[form.dataset.form];
       delete state.caseHotel.editing;
