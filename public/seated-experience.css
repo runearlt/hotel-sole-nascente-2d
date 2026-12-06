@@ -12,3 +12,48 @@ body{margin:0}.in-game{overflow:auto!important}.in-game .app{height:auto!importa
 @media(max-width:600px){.header{padding:10px 13px 0;min-height:99px;gap:8px;flex-wrap:wrap}.brand{font-size:10px;flex:1;width:auto}.brand small{font-size:7px}.brand-mark{width:25px;height:25px;font-size:9px}.header-right{width:auto;flex:none}.header-right button{font-size:10px;padding:6px 8px}.tabs{width:100%;height:40px;justify-content:space-between;margin:0;align-self:auto}.tabs button{flex:1;padding:0 8px;font-size:11px}.in-game main{padding:20px 13px 28px!important}.scene-heading{align-items:start;gap:10px;margin-bottom:15px;flex-wrap:wrap}.scene-heading h1{font-size:29px}.scene-heading p:not(.eyebrow){font-size:11px;margin-top:8px}.scene-heading .eyebrow{font-size:7px}.scene-heading>a,.back-to-town{font-size:10px;padding:8px 11px}.meeting-progress{gap:4px;margin-bottom:16px}.meeting-progress li{flex:1;display:block;text-align:center;font-size:8px;line-height:1.4}.meeting-progress li>span{margin:0 auto 6px;width:21px;height:21px;font-size:8px}.in-game .scene-host .town-stage{border-radius:8px}.building-hotspot{border-width:1px}.building-hotspot>span{padding:5px 6px;min-width:0;border-radius:4px}.building-hotspot small{font-size:5px;letter-spacing:.04em}.building-hotspot strong{font-size:10px;margin:3px 0}.building-hotspot em{font-size:7px}.building-hotspot.hotel>span{min-width:115px}.building-hotspot.bakery>span,.building-hotspot.winery>span{min-width:91px}.person-hotspot{top:13%;height:54%;width:27%;left:calc(var(--person-x) - 13.5%)}.person-hotspot>span{min-width:62px;padding:5px 7px;transform:translate(-50%,38%);max-width:none}.person-hotspot strong{font-size:12px}.person-hotspot small,.person-hotspot em{display:none}.table-workbook{min-height:36px;padding:6px 10px;bottom:3%;border-radius:4px}.table-workbook span{font-size:5px}.table-workbook strong{font-size:9px;margin-top:3px}.district-links,.interior-actions{gap:7px!important;margin-top:11px!important}.district-link,.interior-actions button{min-width:calc(50% - 8px);min-height:58px!important;padding:10px 12px!important}.district-link strong,.interior-actions strong{font-size:11px!important}.district-link small,.interior-actions small{font-size:9px!important;line-height:1.6;margin-top:4px}.district-link>span{font-size:8px;margin-top:6px}.meeting-note{text-align:left;font-size:9px;line-height:1.8}.street-links>span{font-size:9px;flex-basis:100%}.street-links button{font-size:9px}.in-game .scene-host .scene-shade{inset:0!important}.in-game .scene-dialogue{left:7px!important;right:7px!important;bottom:7px!important;width:auto!important;max-height:94dvh;border-radius:12px;box-shadow:0 10px 60px #15332955}.scene-dialogue-head,.mini-head{padding:15px 17px;font-size:12px}.scene-speech{padding:20px 17px;grid-template-columns:29px 1fr;gap:12px}.scene-avatar{width:29px;height:35px;font-size:18px}.scene-speech p{font-size:14px;line-height:1.8}.student-turn{padding:12px 17px;font-size:10px}.free-question{padding:15px 17px}.free-question input{font-size:14px;padding:11px}.free-question small{font-size:9px}.interview-switch{padding:0 17px 14px;gap:6px}.scene-dialogue-foot{padding:14px 17px}.scene-primary,.scene-secondary{font-size:10px;padding:9px 12px}.in-game .mini-workspace{inset:0!important;height:100dvh!important;max-height:100dvh!important;border-radius:0;border:0}.mini-head strong{font-size:15px}.mini-head small{font-size:9px}.mini-columns{display:block;overflow:auto}.mini-tools{border:0;border-bottom:1px solid #d7e1c9;max-height:33dvh;overflow:auto;padding:16px 18px}.mini-task{padding:20px 19px 35px;overflow:visible}.mini-task h2{font-size:25px;line-height:1.25}.mini-task p{font-size:12px}.mini-task .field-grid{grid-template-columns:1fr}.mini-task .button{font-size:12px}.mini-note p{font-size:11px}.mini-note b{font-size:10px}.mini-evidence{margin-top:14px}.conversation-history{margin:10px 17px}.reply-source{margin:0 17px 8px}.at-entry .entry-card{padding:28px 24px}.at-entry .entry-card h1{font-size:42px}.at-entry #entry-description{font-size:13px}.at-entry .entry-steps{font-size:9px;gap:8px}.at-entry .entry-footer{display:none}.at-entry .entry-optional{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.meeting-art{animation:none!important}.building-hotspot,.person-hotspot{transition:none}}
 @media(min-width:601px){.in-game .mini-workspace{inset:120px 5vw 24px!important}}
+
+/* Workbook step track: one row of numbered steps */
+.hotel-part-track{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+.hotel-part-track span{display:flex;align-items:center;justify-content:center;gap:6px}
+.hotel-part-track span b{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid currentColor;font-size:10px;flex:none}
+.hotel-part-track span.done b{background:#70a68d;border-color:#70a68d;color:#fff}
+@media(max-width:600px){.hotel-part-track{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+
+/* Interview topic prompts */
+.question-starters{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 14px 12px;margin-top:-4px}
+.question-starters span{font-size:11px;color:#5d716b;margin-right:2px}
+.question-starters button{border:1px solid #c5d5cb;border-radius:999px;background:#f6f8f3;color:#315d58;font-size:11.5px;padding:4px 10px;cursor:pointer}
+.question-starters button:hover,.question-starters button:focus-visible{background:#e6efe8;border-color:#72978d}
+
+/* Case debrief */
+.debrief{margin-top:22px;padding-top:18px;border-top:1px solid #c5d5cb}
+.debrief h2{margin-top:4px}
+.debrief-chart{margin:12px 0 6px}
+.debrief-chart svg{width:100%;height:auto;display:block;background:#fbfcf8;border:1px solid #dfe6dc;border-radius:8px}
+.debrief-chart .grid{stroke:#e3e9e1}
+.debrief-chart .tick,.debrief-chart .axis{font:11px system-ui,sans-serif;fill:#637a75}
+.debrief-chart .revenue{fill:none;stroke:#2f6b60;stroke-width:2.5}
+.debrief-chart .capped-zone{fill:#bd684e10}
+.debrief-chart .zone-label{font:11px system-ui,sans-serif;fill:#9a5a45}
+.debrief-chart .mark circle{stroke:#fff;stroke-width:1.5}
+.debrief-chart .obs circle,.legend.obs i{fill:#6f8f88;background:#6f8f88}
+.debrief-chart .cap circle,.legend.cap i{fill:#bd684e;background:#bd684e}
+.debrief-chart .you circle,.legend.you i{fill:#1f3f3a;background:#1f3f3a}
+.debrief-chart figcaption{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:12px;color:#40564f}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0}
+.takeaways{padding-left:20px;line-height:1.5}.takeaways li{margin:6px 0}
+.discussion{padding-left:20px;line-height:1.5;color:#40564f}
+
+/* Print the notebook as a submission */
+@media print{
+  .header,.entry-world,.entry-veil,#toast,.screen-head .button-row,.scene-shade{display:none!important}
+  body,.app,main{background:#fff!important;color:#000}
+  .panel,.debrief{break-inside:avoid;box-shadow:none!important;border:1px solid #ccc}
+  .notebook-grid{display:block!important}
+  .in-game .town-stage::before{display:none}
+}
+/* Blurred preview while the town map loads */
+.in-game .town-stage.town-overview{background:url('data:image/webp;base64,UklGRkgBAABXRUJQVlA4IDwBAABQBwCdASogABMAPtFSokuoJKMhsAgBABoJbACdMoSA/2IoBz1SliOAcWFf/dvXLyboRUo1vPENfcJmIWXZvjSZZQ/AAPryy9rwiFSYXqprGy0qKVEOlXgHJXd3hQgAeASEilQ9g2zXA3JsRL+QuEEhvuAbII+b3Y2FBup5acrxwG0vL9a27tatezeo9tbZiZkQE3gqWSYkRSXuJ2onREulYkYTIKsGmyeAYAUPYGpZ9Qo2JXi38w76WrZ8DLfxYzb5XpPFi975iBsqQZb3cNxrD7Bdz7BvZmLdw522WPHdT7EPRitFsh0wNUStTYbyrCSjnE5VSken86qaNwss9Wg77/6ATDRMY8sXhjyb73zVsR4AdJ7ieJLXr68c3hfeFGKwOu261ixrIMfoI4GvqMvrIzRVG+0wE2PvCHgA') center/cover no-repeat}
+.town-overview img{background:transparent}
+.debrief-chart .tick,.debrief-chart .axis,.debrief-chart .zone-label{font-size:13px}
