@@ -65,7 +65,7 @@ export class Town {
     this.frameCount = 0;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.background = new Image();
-    this.background.src = 'assets/italian-coast-map-v2.png';
+    this.background.src = 'assets/italian-coast-map-v2.webp';
     this.keyDown = e => {
       if (this.paused) return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();

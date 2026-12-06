@@ -211,8 +211,9 @@ function dialogueOverlay() {
   const turns = (conversations.get(state.roomPeople[id]) || []).slice(-30).reverse().map(turn => ({ detail: turn.question, data: { answer: turn.answer, source: turn.source, reason: turn.reason } }));
   const pending = pendingQuestions.get(state.roomPeople[id]);
   const latest = turns[0]?.data;
-  const fallbackLabels = {offline_mode:'Offline mode',missing_api_key:'AI is not configured',model_output_rejected:'AI response did not meet case rules',daily_limit:'Daily AI call limit reached',concurrency_limit:'AI temporarily busy',session_rate_limit:'Please pause before asking again',ip_rate_limit:'AI temporarily busy',authentication_error:'AI connection needs attention'};
-  const replyLabel = latest?.source === 'model' ? 'AI reply' : latest?.source === 'mock' ? 'Simulated reply · Offline test' : latest?.source === 'boundary' ? 'Case reply · Student-work rule' : latest ? `Case reply · ${fallbackLabels[latest.reason] || 'AI unavailable'}` : '';
+  // Students only see a reason when they can act on it; configuration problems stay in the exported notebook for the instructor.
+  const fallbackLabels = {offline_mode:'Case reply · Offline mode',concurrency_limit:'Case reply · Busy, try again shortly',session_rate_limit:'Case reply · Please pause before asking again',ip_rate_limit:'Case reply · Busy, try again shortly'};
+  const replyLabel = latest?.source === 'model' ? 'AI reply' : latest?.source === 'mock' ? 'Simulated reply · Offline test' : latest?.source === 'boundary' ? 'Case reply · Student-work rule' : latest ? (fallbackLabels[latest.reason] || 'Case reply') : '';
   return `<div class="scene-shade"></div><section class="scene-dialogue business-${id}" role="dialog" aria-modal="true" aria-label="Conversation with ${esc(speaker.name)}">
     <div class="scene-dialogue-head"><span>${esc(speaker.name)} · ${esc(speaker.role)}</span><button type="button" data-action="close-overlay" aria-label="Close conversation" title="Close conversation">×</button></div>
     <div class="scene-interior ${id}" aria-hidden="true"><i></i><b></b><em></em></div>
