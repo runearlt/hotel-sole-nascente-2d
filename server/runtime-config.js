@@ -13,7 +13,10 @@ export function runtimeConfig(env=process.env) {
     callsPerDay:integer(env,'ACTOR_MAX_CALLS_PER_DAY',400,1,100000),
     callsPerSessionMinute:integer(env,'ACTOR_CALLS_PER_SESSION_MINUTE',20,1,1000),
     callsPerIpMinute:integer(env,'ACTOR_CALLS_PER_IP_MINUTE',120,1,10000),
-    concurrency:integer(env,'ACTOR_MAX_CONCURRENT_CALLS',4,1,20)};
+    concurrency:integer(env,'ACTOR_MAX_CONCURRENT_CALLS',4,1,20),
+    repairAttempts:integer(env,'ACTOR_REPAIR_ATTEMPTS',1,0,2),
+    authPauseMs:integer(env,'ACTOR_AUTH_PAUSE_MS',300000,0,3600000),
+    trustProxy:env.ACTOR_TRUST_PROXY==='1'};
 }
 
 // A process-local hard cap on paid call attempts; failures also consume an attempt.
@@ -32,7 +35,23 @@ export class UsageControl {
     for (const [key] of entries) this.windows.get(key).push(now);
     if (this.windows.size>2000) for (const [key,times] of this.windows) if (!times.length || now-times.at(-1)>=60000) this.windows.delete(key);
     this.count++;this.active++;
+    const usage=this;
     let released=false;
-    return {release:()=>{if (!released) {this.active--;released=true;}}};
+    // A repair attempt is a second paid call within the same permit; it still counts towards the daily cap.
+    return {release:()=>{if (!released) {this.active--;released=true;}},extra:()=>{if (usage.count>=usage.config.callsPerDay) return false;usage.count++;return true;}};
   }
+}
+
+// Process-local record of recent provider outcomes, for /api/status. Contains no keys, questions or answers.
+export class ProviderHealth {
+  constructor(config,now=Date.now) {this.config=config;this.now=now;this.counts={};this.last=null;this.pausedUntil=0;}
+  note(reason,extra={}) {
+    this.counts[reason]=(this.counts[reason]||0)+1;
+    this.last={outcome:reason,at:new Date(this.now()).toISOString(),...(extra.upstreamStatus?{upstreamStatus:extra.upstreamStatus}:{})};
+    // Authentication and access failures will not fix themselves: stop paying latency on every question for a while.
+    if (['authentication_error','api_access_denied','model_unavailable'].includes(reason)) this.pausedUntil=this.now()+this.config.authPauseMs;
+    if (reason==='model') this.pausedUntil=0;
+  }
+  paused() {return this.now()<this.pausedUntil ? this.last?.outcome : null;}
+  status() {return {lastOutcome:this.last,outcomesSinceStart:{...this.counts},pausedUntil:this.now()<this.pausedUntil?new Date(this.pausedUntil).toISOString():null};}
 }

@@ -6,6 +6,7 @@ import { STREET_PEOPLE, streetChoice, bestStreetChoice } from './town.js';
 import { ROOM_STAFF } from './interior.js';
 import { answerFreeQuestion, FREE_AGENTS } from './free-agents.js';
 import { numericInput } from './input-checks.js';
+import { hotelDebrief } from './debrief.js';
 import { blankCaseHotel, caseHotelTask, evaluateCaseHotel, caseHotelComplete, caseHotelStage } from './case-hotel.js';
 
 const KEY = 'sole-bay-simulation-v1';
@@ -205,21 +206,32 @@ function roomView(actor) {
  const staff=ROOM_STAFF[actor],meeting=MEETINGS[actor];
  return `<div class="scene-heading"><div><p class="eyebrow">${actor==='hotel'?'MAIN HOTEL CASE':'OPTIONAL EXTENSION'} · ${meeting.location}</p><h1>${meeting.title}</h1><p>You’re at the table. Select a staff member to speak, or open the workbook in front of you.</p></div><button class="back-to-town" data-view="town">← Back to town</button></div>${progressTrail()}<div class="scene-host meeting-host">${meetingScene(actor,staff,esc)}${state.overlay==='dialogue'?dialogueOverlay():state.overlay==='workspace'?workspaceOverlay():''}</div><nav class="interior-actions" aria-label="Meeting controls">${Object.entries(staff).map(([id,p])=>`<button data-person="${id}"><strong>${esc(p.name)}</strong><small>${esc(p.role)}</small></button>`).join('')}<button data-action="workspace"><strong>Your workbook</strong><small>Calculations, evidence and recommendation</small></button><button data-view="town"><strong>Leave the meeting</strong><small>Return to the town overview</small></button></nav><p class="meeting-note">Your conversations, notes and unfinished calculations are saved in this browser. Return to any colleague whenever you need more information.</p>`;
 }
+// Topic prompts help students start an interview; they fill the box but the student still edits and sends the question.
+const STARTERS = {
+  lucia: ['your reference room price', 'the bookings at that price', 'the conditions behind your figures'],
+  marco: ['your comparison price', 'the bookings at that price', 'whether the two dates are comparable'],
+  elena: ['the hotel’s room capacity', 'the operating costs per room'],
+  marta: ['the hotel’s bread order', 'labour and ingredient costs'],
+  paolo: ['output with one, two or three bakers', 'the oven'],
+  sofia: ['the wine options and prices', 'the tasting results'],
+  giulia: ['estate stock', 'the dinner forecast']
+};
 function dialogueOverlay() {
   const id = state.actor, actor = ACTORS[id], current = state.replies[id];
   const speaker = ROOM_IDS.includes(state.view) ? roomPerson(id) : actor;
   const turns = (conversations.get(state.roomPeople[id]) || []).slice(-30).reverse().map(turn => ({ detail: turn.question, data: { answer: turn.answer, source: turn.source, reason: turn.reason } }));
   const pending = pendingQuestions.get(state.roomPeople[id]);
   const latest = turns[0]?.data;
-  const fallbackLabels = {offline_mode:'Offline mode',missing_api_key:'AI is not configured',model_output_rejected:'AI response did not meet case rules',daily_limit:'Daily AI call limit reached',concurrency_limit:'AI temporarily busy',session_rate_limit:'Please pause before asking again',ip_rate_limit:'AI temporarily busy',authentication_error:'AI connection needs attention'};
-  const replyLabel = latest?.source === 'model' ? 'AI reply' : latest?.source === 'mock' ? 'Simulated reply · Offline test' : latest?.source === 'boundary' ? 'Case reply · Student-work rule' : latest ? `Case reply · ${fallbackLabels[latest.reason] || 'AI unavailable'}` : '';
+  // Students only see a reason when they can act on it; configuration problems stay in the exported notebook for the instructor.
+  const fallbackLabels = {offline_mode:'Case reply · Offline mode',concurrency_limit:'Case reply · Busy, try again shortly',session_rate_limit:'Case reply · Please pause before asking again',ip_rate_limit:'Case reply · Busy, try again shortly'};
+  const replyLabel = latest?.source === 'model' ? 'AI reply' : latest?.source === 'mock' ? 'Simulated reply · Offline test' : latest?.source === 'boundary' ? 'Case reply · Student-work rule' : latest ? (fallbackLabels[latest.reason] || 'Case reply') : '';
   return `<div class="scene-shade"></div><section class="scene-dialogue business-${id}" role="dialog" aria-modal="true" aria-label="Conversation with ${esc(speaker.name)}">
     <div class="scene-dialogue-head"><span>${esc(speaker.name)} · ${esc(speaker.role)}</span><button type="button" data-action="close-overlay" aria-label="Close conversation" title="Close conversation">×</button></div>
     <div class="scene-interior ${id}" aria-hidden="true"><i></i><b></b><em></em></div>
     ${turns.length ? `<div class="student-turn"><b>You asked:</b> ${esc(turns[0].detail)}</div>` : ''}<div class="scene-speech" aria-live="polite"><div class="scene-avatar ${id}" aria-hidden="true">${esc(speaker.name.slice(0, 1))}</div><p>${esc(turns[0]?.data.answer || speaker.introduction)}</p></div>
     ${pending ? '<small role="status">Waiting for a reply… You can close this conversation while it loads.</small>' : ''}${replyLabel ? `<small class="reply-source" role="status">${esc(replyLabel)}</small>` : ''}
     ${turns.length > 1 ? `<details class="conversation-history"><summary>Earlier in this conversation</summary>${turns.slice(1).reverse().map(row => `<p><b>You:</b> ${esc(row.detail)}<br><b>${esc(speaker.name)}:</b> ${esc(row.data.answer)}</p>`).join('')}</details>` : ''}
-    <form class="free-question" data-form="free-question" aria-busy="${Boolean(pending)}"><label for="free-question-input">Your question for ${esc(speaker.name)}</label><div><input id="free-question-input" name="question" maxlength="400" autocomplete="off" required value="${esc(pending?.input || state.questionDrafts[state.roomPeople[id]] || '')}" ${pending ? 'disabled' : ''} placeholder="Type your own question…"><button type="submit" ${pending ? 'disabled' : ''}>${pending ? 'Waiting…' : 'Ask'}</button></div><small>Ask for facts; you work out the calculation and decision.</small></form>
+    <form class="free-question" data-form="free-question" aria-busy="${Boolean(pending)}"><label for="free-question-input">Your question for ${esc(speaker.name)}</label><div><input id="free-question-input" name="question" maxlength="400" autocomplete="off" required value="${esc(pending?.input || state.questionDrafts[state.roomPeople[id]] || '')}" ${pending ? 'disabled' : ''} placeholder="Type your own question…"><button type="submit" ${pending ? 'disabled' : ''}>${pending ? 'Waiting…' : 'Ask'}</button></div><small>Ask for facts; you work out the calculation and decision.</small></form>${!pending && (STARTERS[state.roomPeople[id]] || []).length ? `<div class="question-starters"><span>Ask about</span>${STARTERS[state.roomPeople[id]].map(topic => `<button type="button" data-starter="${esc(topic)}">${esc(topic)}</button>`).join('')}</div>` : ''}
     <nav class="interview-switch" aria-label="Meeting colleagues"><span>Speak with</span>${Object.entries(ROOM_STAFF[id]).map(([key,p])=>`<button type="button" data-person="${key}" ${state.roomPeople[id]===key?'disabled':''}>${esc(p.name)}</button>`).join('')}</nav><div class="scene-dialogue-foot"><button type="button" class="scene-primary" data-action="workspace">Open ${id === 'hotel' ? 'hotel case' : id === 'bakery' ? 'production' : 'purchasing'} workspace →</button><button type="button" data-view="notebook" class="scene-secondary">Notebook</button></div>
   </section>`;
 }
@@ -342,10 +354,10 @@ function notebookView() {
   const work = state.log.filter(e => e.kind !== 'question' && e.kind !== 'visit');
   const returnPlace = ROOM_IDS.includes(state.notebookReturn) ? state.notebookReturn : 'town';
   const elasticityWork = state.caseHotel.elasticity;
-  return `<div class="screen-head"><div><p class="eyebrow">${storageUnavailable ? 'Kept in this tab only' : 'Saved on this device'}</p><h1>Field notebook</h1></div><div class="button-row"><button class="button secondary" data-view="${returnPlace}">← ${returnPlace[0].toUpperCase() + returnPlace.slice(1)}</button><button class="button" data-action="export">Export JSON ↓</button></div></div>
+  return `<div class="screen-head"><div><p class="eyebrow">${storageUnavailable ? 'Kept in this tab only' : 'Saved on this device'}</p><h1>Field notebook</h1></div><div class="button-row"><button class="button secondary" data-view="${returnPlace}">← ${returnPlace[0].toUpperCase() + returnPlace.slice(1)}</button><button class="button secondary" data-action="print">Print or save as PDF</button><button class="button" data-action="export">Export JSON ↓</button></div></div>
   ${elasticityWork ? `<section class="panel"><h2>Price elasticity at €170</h2><p>Your elasticity: ${esc(elasticityWork.value)}</p><p>${esc(elasticityWork.explanation)}</p></section>` : ''}<div class="notebook-grid"><section class="panel"><h2>Evidence and interviews</h2>${interviews.length ? interviews.map(entry => `<div class="entry"><strong>${esc(entry.data?.speaker || entry.actor)} · ${esc(entry.detail)}</strong><p>${esc(entry.data?.answer || '')}</p></div>`).join('') : '<p class="empty">Interview the hotel staff to begin.</p>'}</section>
   <section class="panel"><h2>Models, tests, and decisions</h2>${work.length ? work.map(e => `<div class="entry"><strong>${esc(e.kind.replaceAll('_',' '))} · ${esc(ACTORS[e.actor]?.name || e.actor)}</strong><p>${esc(e.detail)}</p><small>${new Date(e.at).toLocaleString()}</small></div>`).join('') : '<p class="empty">Your proposals, tests, revisions, hints, and decisions will appear here.</p>'}</section>
-  <section class="panel full"><h2>Hotel demonstration · Saved rate</h2><p>${caseHotelComplete(state.caseHotel) ? 'Completed · Written reasoning awaits instructor review.' : 'Continue the hotel workspace to finish the main assignment.'}</p>${state.caseHotel.interpretation ? `<p>${eur(state.caseHotel.interpretation.price)} · ${fmt(state.caseHotel.interpretation.requested)} requested · ${fmt(state.caseHotel.interpretation.sold)} sold · ${eur(state.caseHotel.interpretation.revenue)} room revenue</p><p>${esc(state.caseHotel.interpretation.reflection)}</p>` : ''}${state.archives?.length ? '<p class="muted">Work from the previous hotel exercise is preserved in the exported notebook under archives.</p>' : ''}</section>
+  <section class="panel full"><h2>Hotel demonstration · Saved rate</h2><p>${caseHotelComplete(state.caseHotel) ? 'Completed · Written reasoning awaits instructor review.' : 'Continue the hotel workspace to finish the main assignment.'}</p>${state.caseHotel.interpretation ? `<p>${eur(state.caseHotel.interpretation.price)} · ${fmt(state.caseHotel.interpretation.requested)} requested · ${fmt(state.caseHotel.interpretation.sold)} sold · ${eur(state.caseHotel.interpretation.revenue)} room revenue</p><p>${esc(state.caseHotel.interpretation.reflection)}</p>` : ''}${caseHotelComplete(state.caseHotel) ? hotelDebrief(state.caseHotel, esc) : ''}${state.archives?.length ? '<p class="muted">Work from the previous hotel exercise is preserved in the exported notebook under archives.</p>' : ''}</section>
   <section class="panel full"><h2>Current results</h2><div class="field-grid"><div><div class="metric-row"><span>Hotel TR and MR</span><strong>${state.caseHotel.mr ? 'Completed' : 'To explore'}</strong></div><div class="metric-row"><span>Hotel elasticity</span><strong>${state.caseHotel.elasticity ? 'Reference elasticity checked' : 'To explore'}</strong></div><div class="metric-row"><span>Hotel advice</span><strong>${state.caseHotel.interpretation ? 'Saved' : 'To write'}</strong></div></div><div><div class="metric-row"><span>Bakery extension</span><strong>${state.breakfast.decision ? `${state.breakfast.decision.bakers} bakers` : 'Not decided'}</strong></div><div class="metric-row"><span>Wine extension</span><strong>${state.winery.choice ? (state.winery.choice === 'house' ? 'House' : 'Mixed') : 'Not decided'}</strong></div></div></div><p class="muted" style="font-size:12px">The active hotel demonstration uses EUR and an 80-room limit. Bakery and winery are separate illustrative euro exercises. Export your notebook before clearing browser storage.</p></section></div>`;
 }
 function render() {
@@ -512,6 +524,13 @@ main.addEventListener('click', e => {
   const streetChoiceButton = e.target.closest('[data-street-choice]'); if (streetChoiceButton) { chooseStreet(streetChoiceButton.dataset.streetChoice); return; }
   const person = e.target.closest('[data-person]'); if (person) { talkRoomPerson(person.dataset.person); return; }
   const color = e.target.closest('[data-color]'); if (color) { state.player.color = color.dataset.color; save(); render(); return; }
+  const starter = e.target.closest('[data-starter]');
+  if (starter) {
+    const input = main.querySelector('#free-question-input'); if (!input) return;
+    input.value = `Could you tell me about ${starter.dataset.starter}?`;
+    state.questionDrafts[state.roomPeople[state.actor]] = input.value; save();
+    input.focus(); input.setSelectionRange(input.value.length, input.value.length); return;
+  }
   const action = e.target.closest('[data-action]'); if (!action) return;
   if (action.dataset.action === 'change-mode') { state.mode = null; save(); render(); return; }
   if (action.dataset.action === 'finish-review') { delete state.caseHotel.editing; state.caseHotel.feedback = ''; save(); render(); return; }
@@ -538,6 +557,7 @@ main.addEventListener('click', e => {
     state.hints[key] = Math.min(3, (state.hints[key] || 0) + 1);
     record('hint', actor, `Used ${stage ? `${stage} ` : ''}hint ${state.hints[key]}`); render(); return;
   }
+  if (action.dataset.action === 'print') { window.print(); return; }
   if (action.dataset.action === 'export') {
     const blob = new Blob([JSON.stringify({ scenario: SCENARIO.label, exportedAt: new Date().toISOString(), state }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = 'sole-bay-notebook.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);

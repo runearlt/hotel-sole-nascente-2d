@@ -418,7 +418,7 @@ main:has(.game-shell) { max-width: 1050px; padding-top: 20px; }
 body.at-entry { overflow: hidden; background: #183e3c; }
 .at-entry .header { visibility: hidden; }
 .investigation-entry { position: fixed; inset: 0; z-index: 40; overflow-y: auto; display: grid; place-items: center; padding: 64px 24px 76px; isolation: isolate; color: #fff9e9; background: #183e3c; }
-.entry-world { position: fixed; inset: -18px; z-index: -3; background: url('assets/italian-coast-map-v2.png') center / cover no-repeat; filter: blur(5px); transform: scale(1.025); }
+.entry-world { position: fixed; inset: -18px; z-index: -3; background: url('assets/italian-coast-map-v2.webp') center / cover no-repeat; filter: blur(5px); transform: scale(1.025); }
 .entry-veil { position: fixed; inset: 0; z-index: -2; background: linear-gradient(110deg, #102f35c9, #193b3480 55%, #102e37b8); }
 .entry-card { width: min(600px, 100%); padding: clamp(26px, 4vw, 48px); border: 1px solid #eee3bd66; border-radius: 16px; background: #173d3be8; box-shadow: 0 24px 90px #09262d70; text-align: center; backdrop-filter: blur(12px); }
 .entry-kicker { margin: 0 0 20px; color: #f6d899; font-size: 11px; font-weight: 750; letter-spacing: .15em; text-transform: uppercase; }
@@ -448,7 +448,7 @@ body.at-entry { overflow: hidden; background: #183e3c; }
 .in-game .game-heading + .notice, .in-game main > .mode-status, .in-game main > .hotel-ledger { display: none; }
 .in-game .game-shell { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 0; box-shadow: none; }
 .in-game .town-stage { flex: 1; min-height: 0; width: 100%; aspect-ratio: auto; container-type: size; isolation: isolate; background: #b5cba8; }
-.in-game .town-stage::before { content: ''; position: absolute; inset: -20px; z-index: -1; background: url('assets/italian-coast-map-v2.png') center / cover; filter: blur(18px) brightness(.8); }
+.in-game .town-stage::before { content: ''; position: absolute; inset: -20px; z-index: -1; background: url('assets/italian-coast-map-v2.webp') center / cover; filter: blur(18px) brightness(.8); }
 .in-game .hotel-room::before { background-image: url('assets/hotel-interior.png'); }
 .in-game .bakery-room::before { background-image: url('assets/bakery-interior.png'); }
 .in-game .winery-room::before { background-image: url('assets/winery-interior.png'); }
