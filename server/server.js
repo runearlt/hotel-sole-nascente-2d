@@ -3,13 +3,14 @@ import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prepareActorRequest, extractActorReply } from './actor-api.js';
-import { runtimeConfig, UsageControl } from './runtime-config.js';
+import { runtimeConfig, UsageControl, ProviderHealth } from './runtime-config.js';
 import { Conversations } from './conversations.js';
 
 const root = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 const defaults=runtimeConfig();
 const defaultUsage=new UsageControl(defaults);
+const defaultHealth=new ProviderHealth(defaults);
 const json = (res, status, data) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); };
 
 export async function converse(body, options={}) {
@@ -23,32 +24,63 @@ export async function converse(body, options={}) {
   if (!['live','mock'].includes(mode)) throw new Error('Invalid actor runtime mode.');
   if (mode==='mock' && typeof options.fetcher!=='function') throw new Error('Mock mode requires an injected test transport.');
   if (mode==='live' && !String(key||'').trim()) return backup('missing_api_key');
+  const health=options.health||defaultHealth;
+  const paused=mode==='live' && health.paused();
+  if (paused) return backup(paused,{paused:true});
   const permit=(options.usage||defaultUsage).reserve(options.sessionId,options.ip);
   if (permit.reason) return backup(permit.reason);
   const signal=AbortSignal.timeout(config.timeoutMs);
-  let requestId=null;
+  let requestId=null,rejection=null,draft=null;
+  const call=async instructions=>{
+    const response=await fetcher('https://api.openai.com/v1/responses', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({model,instructions,input:prepared.input,max_output_tokens:config.maxOutputTokens,text:{format:prepared.format,...(model==='gpt-5-mini'?{verbosity:'low'}:{})},...(model==='gpt-5-mini'?{reasoning:{effort:'minimal'}}:{}),store:false}),
+      signal
+    });
+    requestId=response.headers?.get?.('x-request-id')||null;
+    return response;
+  };
   try {
-  const response = await fetcher('https://api.openai.com/v1/responses', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({model,instructions:prepared.instructions,input:prepared.input,max_output_tokens:config.maxOutputTokens,text:{format:prepared.format,...(model==='gpt-5-mini'?{verbosity:'low'}:{})},...(model==='gpt-5-mini'?{reasoning:{effort:'minimal'}}:{}),store:false}),
-    signal
-  });
-  requestId=response.headers?.get?.('x-request-id')||null;
-  if (!response.ok) {
-    return backup(({401:'authentication_error',403:'api_access_denied',404:'model_unavailable',429:'quota_or_rate_limit'})[response.status]||'upstream_error',{upstreamStatus:response.status,requestId});
+    for (let attempt=0; attempt<=(config.repairAttempts??0); attempt++) {
+      if (attempt>0 && (signal.aborted || !permit.extra?.())) break;
+      // A repair attempt shows the model its own rejected draft and the rule it broke; the guards are unchanged.
+      const instructions=attempt===0?prepared.instructions:`${prepared.instructions}\nYour previous draft was rejected by the case rules. Rule broken: ${rejection}. Rejected draft: ${JSON.stringify(draft||'')}. Write a corrected reply that follows every rule above.`;
+      const response=await call(instructions);
+      if (!response.ok) {
+        const reason=({401:'authentication_error',403:'api_access_denied',404:'model_unavailable',429:'quota_or_rate_limit'})[response.status]||'upstream_error';
+        health.note(reason,{upstreamStatus:response.status});
+        return backup(reason,{upstreamStatus:response.status,requestId});
+      }
+      let body=null;
+      try {
+        body=await response.json();
+        const reply={...extractActorReply(body,prepared),source:mode==='mock'?'mock':'model',model,requestId,...(attempt?{repaired:true}:{})};
+        health.note('model');
+        return reply;
+      } catch (error) {
+        if (signal.aborted) throw error;
+        rejection=String(error?.message||'Invalid output').slice(0,160);
+        try {draft=JSON.parse(body?.output?.flatMap(item=>item?.content||[]).filter(item=>item?.type==='output_text').map(item=>item.text).join('')||'null')?.answer?.slice(0,800)||null;} catch {draft=null;}
+      }
+    }
+    health.note('model_output_rejected');
+    return backup('model_output_rejected',{requestId,rejection});
+  } catch (error) {
+    const reason=signal.aborted || error.name==='TimeoutError'?'api_timeout':'upstream_network_error';
+    health.note(reason);
+    return backup(reason,{requestId});
   }
-  try {return {...extractActorReply(await response.json(),prepared),source:mode==='mock'?'mock':'model',model,requestId};}
-  catch {return backup(signal.aborted?'api_timeout':'model_output_rejected',{requestId});}
-  } catch (error) {return backup(signal.aborted || error.name==='TimeoutError'?'api_timeout':'upstream_network_error',{requestId});}
   finally {permit.release();}
 }
 
 export function createGameServer({converseFn=converse,config=defaults,conversations=new Conversations()}={}) {
-  const usage=new UsageControl(config);
+  const usage=new UsageControl(config),health=new ProviderHealth(config);
+  // Behind Render's proxy every student shares the proxy's socket address; with ACTOR_TRUST_PROXY=1 the proxy-appended client address is used for the per-IP limit.
+  const clientIp=req=>{const forwarded=config.trustProxy?String(req.headers['x-forwarded-for']||'').split(',').map(v=>v.trim()).filter(Boolean).at(-1):null;return forwarded||req.socket.remoteAddress||'unknown';};
   const commit=/^[a-f0-9]{40}$/i.test(process.env.RENDER_GIT_COMMIT||'')?process.env.RENDER_GIT_COMMIT:null;
   return createServer(async (req, res) => {
-    if (req.method==='GET' && req.url==='/api/status') return json(res,200,{version:'actor-cards-v1',commit,mode:config.mode,apiConfigured:Boolean(process.env.OPENAI_API_KEY?.trim()),model:config.model,providerVerified:false});
+    if (req.method==='GET' && req.url==='/api/status') return json(res,200,{version:'actor-cards-v1',commit,mode:config.mode,apiConfigured:Boolean(process.env.OPENAI_API_KEY?.trim()),model:config.model,providerVerified:false,provider:health.status()});
     if (req.method === 'POST' && req.url === '/api/actor') {
       try {
         let raw = '',bytes=0;
@@ -61,7 +93,7 @@ export function createGameServer({converseFn=converse,config=defaults,conversati
         if (!parsed || typeof parsed.personId!=='string' || typeof parsed.question!=='string') throw new Error('Invalid actor or question.');
         const body={personId:parsed.personId,question:parsed.question,conversationId:parsed.conversationId};
         const sessionId=conversations.session(req,res);
-        const reply=await converseFn(body,{history:conversations.history(sessionId,body),sessionId,ip:req.socket.remoteAddress||'unknown',config,usage});
+        const reply=await converseFn(body,{history:conversations.history(sessionId,body),sessionId,ip:clientIp(req),config,usage,health});
         conversations.record(sessionId,body,reply);
         return json(res,200,reply);
       } catch (error) {

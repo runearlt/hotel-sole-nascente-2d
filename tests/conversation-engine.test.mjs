@@ -214,3 +214,36 @@ test('release status reports only a validated commit identifier',async t=>{
   const safe=await listen(t);assert.equal((await(await fetch(safe+'/api/status')).json()).commit,null);
  }finally{if(previous===undefined)delete process.env.RENDER_GIT_COMMIT;else process.env.RENDER_GIT_COMMIT=previous;}
 });
+
+test('a rejected draft gets one repair attempt that sees the broken rule, within the daily cap',async()=>{
+ const seen=[];const usage=new UsageControl(config);
+ const fetcher=async(url,{body:raw})=>{const req=JSON.parse(raw);seen.push(req.instructions);return seen.length===1?providerResponse('P=262-(4/3)Q.',['price']):providerResponse(point,['price']);};
+ const reply=await converse(body,{mode:'mock',config,usage,fetcher});
+ assert.equal(reply.source,'mock');assert.equal(reply.repaired,true);assert.equal(seen.length,2);assert.equal(usage.count,2);
+ assert.match(seen[1],/Rule broken:/);assert.match(seen[1],/Rejected draft/);
+ const none=await converse(body,{mode:'mock',config:{...config,repairAttempts:0},usage:new UsageControl(config),fetcher:async()=>providerResponse('P=262-(4/3)Q.',['price'])});
+ assert.equal(none.reason,'model_output_rejected');assert.ok(none.rejection);
+ const capped=new UsageControl({...config,callsPerDay:1});let calls=0;
+ const last=await converse(body,{mode:'mock',config,usage:capped,fetcher:async()=>{calls++;return providerResponse('P=262-(4/3)Q.',['price']);}});
+ assert.equal(last.reason,'model_output_rejected');assert.equal(calls,1);
+});
+
+test('authentication failures pause live calls and appear in status without secrets',async()=>{
+ const {ProviderHealth}=await import('../server/runtime-config.js');
+ let now=0,calls=0;const health=new ProviderHealth({...config,authPauseMs:1000},()=>now);
+ const options={mode:'live',key:'secret-key-value',config,usage:new UsageControl(config),health,fetcher:async()=>{calls++;return {ok:false,status:401,headers:new Headers()};}};
+ assert.equal((await converse(body,options)).reason,'authentication_error');
+ const second=await converse(body,options);assert.equal(second.reason,'authentication_error');assert.equal(second.paused,true);assert.equal(calls,1);
+ assert.equal(health.status().lastOutcome.upstreamStatus,401);assert.doesNotMatch(JSON.stringify(health.status()),/secret-key-value/);
+ now=1001;await converse(body,options);assert.equal(calls,2);
+});
+
+test('per-IP limits use the proxy-appended client address only when trusted',async t=>{
+ const ips=[];
+ const make=trustProxy=>createGameServer({config:{...config,trustProxy},converseFn:async(b,o)=>{ips.push(o.ip);return {answer:'ok',source:'fallback',reason:'offline_mode'};}});
+ for (const trust of [false,true]) {
+  const server=make(trust);await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>server.close());
+  await fetch(`http://127.0.0.1:${server.address().port}/api/actor`,{method:'POST',headers:{'x-forwarded-for':'1.1.1.1, 203.0.113.9'},body:JSON.stringify({personId:'lucia',question:'Hello'})});
+ }
+ assert.notEqual(ips[0],'203.0.113.9');assert.equal(ips[1],'203.0.113.9');
+});
