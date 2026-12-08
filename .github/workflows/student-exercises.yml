@@ -2,9 +2,9 @@ name: Student exercise checks
 
 on:
   pull_request:
-    branches: [development, main, working-version, open-version-api, api-version]
+    branches: [seated-2d-experience, development, main, working-version, open-version-api, api-version]
   push:
-    branches: [development, main, working-version, open-version-api, api-version]
+    branches: [seated-2d-experience, development, main, working-version, open-version-api, api-version]
   workflow_dispatch:
 
 permissions:

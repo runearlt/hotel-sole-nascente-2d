@@ -13,13 +13,6 @@ body{margin:0}.in-game{overflow:auto!important}.in-game .app{height:auto!importa
 @media(prefers-reduced-motion:reduce){.meeting-art{animation:none!important}.building-hotspot,.person-hotspot{transition:none}}
 @media(min-width:601px){.in-game .mini-workspace{inset:120px 5vw 24px!important}}
 
-/* Workbook step track: one row of numbered steps */
-.hotel-part-track{grid-template-columns:repeat(4,minmax(0,1fr))!important}
-.hotel-part-track span{display:flex;align-items:center;justify-content:center;gap:6px}
-.hotel-part-track span b{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid currentColor;font-size:10px;flex:none}
-.hotel-part-track span.done b{background:#70a68d;border-color:#70a68d;color:#fff}
-@media(max-width:600px){.hotel-part-track{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
-
 /* Interview topic prompts */
 .question-starters{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 14px 12px;margin-top:-4px}
 .question-starters span{font-size:11px;color:#5d716b;margin-right:2px}

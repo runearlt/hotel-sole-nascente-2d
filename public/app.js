@@ -289,7 +289,8 @@ function scratchpad(actor) {
 function workspaceOverlay() {
   const id = state.actor, actor = ACTORS[id];
   const contact = ROOM_IDS.includes(state.view) ? roomPerson(id) : actor;
-  const task = id === 'hotel' ? caseHotelTask(state.caseHotel, state.interviews.hotel, esc) : id === 'bakery' ? bakeryTask() : wineryTask();
+  // Optional extensions share the hotel workbook's card layout; their logic and form names are unchanged.
+  const task = id === 'hotel' ? caseHotelTask(state.caseHotel, state.interviews.hotel, esc) : `<p class="wb-context">Optional extension · illustrative euro figures, independent of the hotel room-demand case.</p><section class="wb-card wb-ext">${id === 'bakery' ? bakeryTask() : wineryTask()}</section>`;
   const latest = state.log.filter(entry => entry.actor === id && entry.kind === 'question');
   return `<div class="scene-shade"></div><section class="mini-workspace business-${id}" role="dialog" aria-modal="true" aria-label="${id === 'hotel' ? 'Hotel' : esc(actor.name)} calculation workspace">
     <div class="mini-head"><div><small>${id === 'hotel' ? 'At the hotel meeting table · EUR demonstration' : 'At the '+(id==='bakery'?'bakery work table':'winery tasting table')+' · Optional extension'}</small><strong>${id === 'hotel' ? 'Hotel case exercises' : id === 'bakery' ? 'Breakfast production' : 'Wine purchasing'}</strong></div><button type="button" data-action="close-overlay" aria-label="Close workspace" title="Close workspace">×</button></div>
@@ -353,12 +354,33 @@ function notebookView() {
   const interviews = state.log.filter(e => e.kind === 'question');
   const work = state.log.filter(e => e.kind !== 'question' && e.kind !== 'visit');
   const returnPlace = ROOM_IDS.includes(state.notebookReturn) ? state.notebookReturn : 'town';
-  const elasticityWork = state.caseHotel.elasticity;
+  const h = state.caseHotel, done = caseHotelComplete(h);
+  const hints = Object.entries(state.hints || {}).filter(([key]) => key.startsWith('hotel')).reduce((sum, [, n]) => sum + n, 0);
+  const row = (label, value) => `<div class="metric-row"><span>${label}</span><strong>${value}</strong></div>`;
+  const step = (n, title, ok, body) => `<li class="nb-step ${ok ? 'done' : ''}"><b aria-hidden="true">${ok ? '✓' : n}</b><div><h3>${title}</h3>${ok ? body : '<p class="empty">Not finished yet.</p>'}</div></li>`;
+  // Evidence grouped by the person who gave it, oldest question first.
+  const byPerson = new Map();
+  for (const e of [...interviews].reverse()) { const who = e.data?.speaker || e.actor; byPerson.set(who, [...(byPerson.get(who) || []), e]); }
+  const evidence = byPerson.size ? [...byPerson].map(([who, rows]) => `<div class="nb-person"><h3>${esc(who)}</h3>${rows.map(e => `<div class="entry"><strong>${esc(e.detail)}</strong><p>${esc(e.data?.answer || '')}</p></div>`).join('')}</div>`).join('') : '<p class="empty">Interview the hotel staff to begin.</p>';
+  const ext = [
+    state.breakfast.decision ? `<div class="nb-ext"><h3>Bakery · ${state.breakfast.decision.bakers} bakers</h3><p>${state.breakfast.decision.served}/60 guests served · ${eur(state.breakfast.decision.contribution)} contract contribution</p>${state.breakfast.decision.reason ? `<blockquote>${esc(state.breakfast.decision.reason)}</blockquote>` : ''}${state.breakfast.decision.reflection ? `<blockquote>${esc(state.breakfast.decision.reflection)}</blockquote>` : ''}</div>` : '',
+    state.winery.choice ? `<div class="nb-ext"><h3>Wine · ${state.winery.choice === 'house' ? 'House wine only' : 'Estate stock first, then house wine'}</h3><p>${state.winery.estate ?? 0} estate + ${state.winery.house ?? 0} house bottles · ${eur(state.winery.cost || 0)} purchase cost</p>${state.winery.reflection ? `<blockquote>${esc(state.winery.reflection)}</blockquote>` : ''}</div>` : ''
+  ].join('');
   return `<div class="screen-head"><div><p class="eyebrow">${storageUnavailable ? 'Kept in this tab only' : 'Saved on this device'}</p><h1>Field notebook</h1></div><div class="button-row"><button class="button secondary" data-view="${returnPlace}">← ${returnPlace[0].toUpperCase() + returnPlace.slice(1)}</button><button class="button secondary" data-action="print">Print or save as PDF</button><button class="button" data-action="export">Export JSON ↓</button></div></div>
-  ${elasticityWork ? `<section class="panel"><h2>Price elasticity at €170</h2><p>Your elasticity: ${esc(elasticityWork.value)}</p><p>${esc(elasticityWork.explanation)}</p></section>` : ''}<div class="notebook-grid"><section class="panel"><h2>Evidence and interviews</h2>${interviews.length ? interviews.map(entry => `<div class="entry"><strong>${esc(entry.data?.speaker || entry.actor)} · ${esc(entry.detail)}</strong><p>${esc(entry.data?.answer || '')}</p></div>`).join('') : '<p class="empty">Interview the hotel staff to begin.</p>'}</section>
-  <section class="panel"><h2>Models, tests, and decisions</h2>${work.length ? work.map(e => `<div class="entry"><strong>${esc(e.kind.replaceAll('_',' '))} · ${esc(ACTORS[e.actor]?.name || e.actor)}</strong><p>${esc(e.detail)}</p><small>${new Date(e.at).toLocaleString()}</small></div>`).join('') : '<p class="empty">Your proposals, tests, revisions, hints, and decisions will appear here.</p>'}</section>
-  <section class="panel full"><h2>Hotel demonstration · Saved rate</h2><p>${caseHotelComplete(state.caseHotel) ? 'Completed · Written reasoning awaits instructor review.' : 'Continue the hotel workspace to finish the main assignment.'}</p>${state.caseHotel.interpretation ? `<p>${eur(state.caseHotel.interpretation.price)} · ${fmt(state.caseHotel.interpretation.requested)} requested · ${fmt(state.caseHotel.interpretation.sold)} sold · ${eur(state.caseHotel.interpretation.revenue)} room revenue</p><p>${esc(state.caseHotel.interpretation.reflection)}</p>` : ''}${caseHotelComplete(state.caseHotel) ? hotelDebrief(state.caseHotel, esc) : ''}${state.archives?.length ? '<p class="muted">Work from the previous hotel exercise is preserved in the exported notebook under archives.</p>' : ''}</section>
-  <section class="panel full"><h2>Current results</h2><div class="field-grid"><div><div class="metric-row"><span>Hotel TR and MR</span><strong>${state.caseHotel.mr ? 'Completed' : 'To explore'}</strong></div><div class="metric-row"><span>Hotel elasticity</span><strong>${state.caseHotel.elasticity ? 'Reference elasticity checked' : 'To explore'}</strong></div><div class="metric-row"><span>Hotel advice</span><strong>${state.caseHotel.interpretation ? 'Saved' : 'To write'}</strong></div></div><div><div class="metric-row"><span>Bakery extension</span><strong>${state.breakfast.decision ? `${state.breakfast.decision.bakers} bakers` : 'Not decided'}</strong></div><div class="metric-row"><span>Wine extension</span><strong>${state.winery.choice ? (state.winery.choice === 'house' ? 'House' : 'Mixed') : 'Not decided'}</strong></div></div></div><p class="muted" style="font-size:12px">The active hotel demonstration uses EUR and an 80-room limit. Bakery and winery are separate illustrative euro exercises. Export your notebook before clearing browser storage.</p></section></div>`;
+  <section class="panel nb-id"><label class="field">Your name or student number <small>(included when you export or print, so your instructor knows whose work this is)</small><input data-student-name maxlength="80" autocomplete="name" value="${esc(state.studentName || '')}" placeholder="e.g. Maria Rossi · s123456"></label></section>
+  <div class="notebook-grid nb-report">
+  <section class="panel full"><h2>Hotel case · Saved rate</h2><p>${done ? 'Completed · Written reasoning awaits instructor review.' : 'Continue the hotel workspace to finish the main assignment.'}${hints ? ` · ${hints} hint${hints > 1 ? 's' : ''} used` : ''}</p>
+    <ol class="nb-steps">
+      ${step(1, 'Demand line', h.demand, h.demand ? `<p><code>P(Q) = ${esc(h.demand.intercept)} + (${esc(h.demand.slope)})Q</code></p>` : '')}
+      ${step(2, 'Total and marginal revenue', h.mr, h.mr && h.demand ? `<p><code>TR(Q) = ${esc(h.demand.intercept)}Q + (${esc(h.mr.tr)})Q²</code> · <code>MR(Q) = ${esc(h.demand.intercept)} + (${esc(h.mr.mr)})Q</code></p>` : '')}
+      ${step(3, 'Price elasticity at €170', h.elasticity, h.elasticity ? `<p>Your elasticity: <b>${esc(h.elasticity.value)}</b></p><blockquote>${esc(h.elasticity.explanation)}</blockquote>` : '')}
+      ${step(4, 'Room rate', h.interpretation, h.interpretation ? `<p>${eur(h.interpretation.price)} · ${fmt(h.interpretation.requested)} requested · ${fmt(h.interpretation.sold)} sold · ${eur(h.interpretation.revenue)} room revenue</p><blockquote>${esc(h.interpretation.reflection)}</blockquote>` : '')}
+    </ol>${done ? hotelDebrief(h, esc) : ''}${state.archives?.length ? '<p class="muted">Work from the previous hotel exercise is preserved in the exported notebook under archives.</p>' : ''}</section>
+  <section class="panel"><h2>Evidence by person</h2>${evidence}</section>
+  <section class="panel"><h2>Optional extensions</h2>${ext || '<p class="empty">No bakery or wine decisions yet. These are optional.</p>'}
+    <h2 class="nb-sub">Current results</h2>${row('Hotel TR and MR', h.mr ? 'Completed' : 'To explore')}${row('Hotel elasticity', h.elasticity ? 'Checked' : 'To explore')}${row('Hotel advice', h.interpretation ? 'Saved' : 'To write')}${row('Bakery extension', state.breakfast.decision ? `${state.breakfast.decision.bakers} bakers` : 'Not decided')}${row('Wine extension', state.winery.choice ? (state.winery.choice === 'house' ? 'House' : 'Mixed') : 'Not decided')}</section>
+  <details class="panel full nb-log"><summary>Full activity log (${work.length} entries)</summary>${work.length ? work.map(e => `<div class="entry"><strong>${esc(e.kind.replaceAll('_',' '))} · ${esc(ACTORS[e.actor]?.name || e.actor)}</strong><p>${esc(e.detail)}</p><small>${new Date(e.at).toLocaleString()}</small></div>`).join('') : '<p class="empty">Your proposals, tests, revisions, hints, and decisions will appear here.</p>'}</details>
+  </div><p class="muted nb-foot">The hotel case uses EUR and an 80-room limit. Bakery and winery are separate illustrative euro exercises. Export your notebook before clearing browser storage.</p>`;
 }
 function render() {
   document.querySelectorAll('[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === state.view));
@@ -392,6 +414,7 @@ function handleForm(form) {
     const result = evaluateCaseHotel(form.dataset.form, values, state.caseHotel);
     if (!result) return;
     state.caseHotel.feedback = result.feedback;
+    state.caseHotel.feedbackOk = !!result.accepted;
     if (result.accepted) {
       delete state.drafts[form.dataset.form];
       delete state.caseHotel.editing;
@@ -503,6 +526,7 @@ main.addEventListener('input', e => {
     main.querySelector('[data-hotel-preview]').textContent = hotelPricePreview(value);
   }
 });
+main.addEventListener('input', e => { if (e.target.matches('[data-student-name]')) { state.studentName = e.target.value.slice(0, 80); save(); } });
 main.addEventListener('change', e => { updateScratch(e); captureDraft(e.target.closest('form')); });
 main.addEventListener('click', e => {
   const review = e.target.closest('[data-case-step]');
@@ -559,8 +583,9 @@ main.addEventListener('click', e => {
   }
   if (action.dataset.action === 'print') { window.print(); return; }
   if (action.dataset.action === 'export') {
-    const blob = new Blob([JSON.stringify({ scenario: SCENARIO.label, exportedAt: new Date().toISOString(), state }, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = 'sole-bay-notebook.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const blob = new Blob([JSON.stringify({ scenario: SCENARIO.label, exportedAt: new Date().toISOString(), student: state.studentName || '', state }, null, 2)], { type: 'application/json' });
+    const slug = String(state.studentName || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = slug ? `sole-bay-notebook-${slug}.json` : 'sole-bay-notebook.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 });
 document.querySelector('.tabs').addEventListener('click', e => {

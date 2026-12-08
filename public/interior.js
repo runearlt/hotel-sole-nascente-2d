@@ -7,6 +7,7 @@ export const HOTEL_STAFF = {
   elena: { name: 'Elena', role: 'Operations manager · Capacity and costs', x: 749, y: 385, color: '#a36b45', introduction: 'I’m Elena; I look after hotel operations. You can ask me about room capacity or the cost information available.' }
 };
 
+// The canvas interiors (and their PNG backgrounds) were retired with the seated 2D release; ROOM_STAFF is still used.
 export const ROOM_STAFF = {
   hotel: HOTEL_STAFF,
   bakery: {

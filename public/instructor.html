@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Class summary | Hotel Sole Nascente</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="instructor.css">
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Hotel Sole Nascente · Instructor</p>
+    <h1>Class summary</h1>
+    <p class="lead">Collect each student's exported notebook (<code>sole-bay-notebook….json</code>, from the Evidence tab → Export JSON) and drop them here. Files are read in this browser only; nothing is uploaded or saved.</p>
+    <label id="drop" class="drop"><input id="files" type="file" accept=".json,application/json" multiple><strong>Drop notebook files here</strong><span>or click to choose several</span></label>
+    <ul id="errors" class="errors" aria-live="polite"></ul>
+    <dl id="tiles" class="tiles"></dl>
+    <div class="actions"><button id="download" type="button" disabled>Download CSV</button><button id="clear" type="button" class="secondary" disabled>Clear</button></div>
+    <div id="table-wrap" class="table-wrap" hidden>
+      <table>
+        <thead><tr><th>Student</th><th>Hotel steps</th><th>Rate</th><th>Sold</th><th>Room revenue</th><th>Elasticity</th><th>Hints</th><th>Questions</th><th>Extensions</th><th>Reasoning</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="foot">Reference: demand P(Q) = 262 − (4/3)Q; elasticity at €170 ≈ −1.85; room revenue peaks at €155.33 when all 80 rooms are sold (€12,426.67). Revenue is not profit: costs are not in the case.</p>
+  </main>
+  <script type="module" src="class-summary.js"></script>
+</body>
+</html>
