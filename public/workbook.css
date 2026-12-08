@@ -99,3 +99,55 @@
   .wb-slot{flex:1 1 90px;width:auto;min-width:0}
   .wb-term,.wb-op,.wb-fixed{line-height:42px}
 }
+
+/* Optional extensions (bakery, wine) in the same card style */
+.wb-ext .stage-badge{display:block;margin:0 0 4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8a6a4e;font-weight:650}
+.wb-ext h2{margin:0 0 6px;font-size:22px!important;font-weight:600;color:#1f3d38}
+.wb-ext h3{font-size:17px;font-weight:600;color:#1f3d38;margin:4px 0 6px}
+.wb-ext > p,.wb-ext form > p{font-size:14px!important;line-height:1.5;color:#4b605a}
+.wb-ext .muted{font-size:12.5px!important;color:#6c7f79}
+.wb-ext .step-list{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.wb-ext .step{align-items:center;padding:5px 10px 5px 6px;border:1px solid #dde4dc;border-radius:999px;background:#fbfcf9;font-size:12.5px}
+.wb-ext .step b{width:20px;height:20px}
+.wb-ext .step.done{border-color:#bcdccb;background:#e9f4ee}
+.wb-ext .observation-table,.wb-ext .data-table{font-size:13px!important;border:1px solid #e3e9e2;border-radius:8px;border-collapse:separate;border-spacing:0;overflow:hidden}
+.wb-ext .observation-table th,.wb-ext .data-table th{background:#f4f7f2;font-size:11px}
+.wb-ext .observation-table td,.wb-ext .data-table td{font-variant-numeric:tabular-nums;font-weight:600;color:#1f3d38}
+.wb-ext form{display:grid;gap:4px;padding:14px 16px;margin:12px 0;border:1px dashed #c9d5cb;border-radius:10px;background:#fbfcf9}
+.wb-ext .field{font-size:12.5px!important;font-weight:600;color:#33504a}
+.wb-ext .field input,.wb-ext .field select,.wb-ext .field textarea{height:auto;min-height:40px;border:1.5px solid #8fa89f;border-radius:8px;font-size:15px;padding:8px 10px}
+.wb-ext .field textarea{min-height:90px;font-size:14px;line-height:1.5}
+.wb-ext form > .button,.wb-ext form .button{justify-self:start;padding:11px 18px;font-size:14px;border-radius:8px;margin-top:6px}
+.wb-ext .choice-card{border-radius:10px;padding:12px 14px;background:#fff}
+.wb-ext .notice{border-radius:8px;border-left-width:3px;font-size:13.5px!important;line-height:1.45;padding:11px 14px}
+.wb-ext .feedback{margin:14px 0 0;padding:11px 14px;border-radius:8px;font-size:13.5px;font-weight:500;line-height:1.45;background:#fbf1e8;color:#7a4a2c;border:1px solid #ecd2bd}
+.wb-ext .feedback.good{background:#e9f4ee;color:#1f5a4a;border-color:#bcdccb}
+.wb-ext .prior-tests{border:1px solid #e3e9e2;border-radius:8px;padding:0 12px}
+.wb-ext .prior-tests summary{font-size:13px}
+.wb-ext .post-result-reflection{border-top:0;padding:14px 16px}
+.wb-ext .button-row{margin-top:14px}
+.wb-ext details > summary{cursor:pointer;font-size:13px;color:#2c6b5c}
+
+/* Notebook report */
+.nb-id .field{margin:0;font-size:13px;font-weight:600}
+.nb-id small{font-weight:400;color:#6c7f79}
+.nb-id input{max-width:420px;height:40px;border-radius:8px!important;font-size:15px!important}
+.nb-steps{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:12px}
+.nb-step{display:flex;gap:12px;align-items:flex-start}
+.nb-step > b{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1.5px solid #b5c6bd;color:#71857f;font-size:12px;margin-top:2px}
+.nb-step.done > b{background:#3f8a72;border-color:#3f8a72;color:#fff}
+.nb-step h3{margin:0 0 4px;font-size:15px;font-weight:600;color:#1f3d38}
+.nb-step p{margin:0 0 6px}
+.nb-report blockquote,.nb-ext blockquote{margin:6px 0;padding:8px 12px;border-left:3px solid #c9d5cb;background:#fbfcf9;color:#33504a;font-size:14px;line-height:1.5}
+.nb-person + .nb-person,.nb-ext + .nb-ext{margin-top:14px;padding-top:12px;border-top:1px solid #e3e9e2}
+.nb-person h3,.nb-ext h3{margin:0 0 6px;font-size:15px;font-weight:600;color:#1f3d38}
+.nb-sub{margin-top:20px}
+.nb-log summary{cursor:pointer;font-weight:600;color:#2c6b5c}
+.nb-foot{margin-top:14px;font-size:12px}
+@media print{.nb-log,.nb-id small{display:none!important}.nb-id input{border:0!important;padding:0!important;font-weight:600}}
+/* Readable headers for the bakery and wine workbooks (dark text was sitting on a dark band) */
+.in-game .business-bakery .mini-head{background:#f4ece5!important;border-bottom:3px solid #b9805c}
+.in-game .business-winery .mini-head{background:#f1ecf2!important;border-bottom:3px solid #8a6a92}
+.debrief-chart svg{max-width:680px}
+.debrief-chart figcaption{max-width:680px}
+.nb-id{margin-bottom:16px}

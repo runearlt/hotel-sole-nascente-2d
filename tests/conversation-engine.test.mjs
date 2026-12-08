@@ -247,3 +247,15 @@ test('per-IP limits use the proxy-appended client address only when trusted',asy
  }
  assert.notEqual(ips[0],'203.0.113.9');assert.equal(ips[1],'203.0.113.9');
 });
+
+test('static files are compressed, revalidated with ETags and sent with security headers',async t=>{
+ const server=createGameServer({config});await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>server.close());
+ const base=`http://127.0.0.1:${server.address().port}`;
+ const js=await fetch(base+'/app.js',{headers:{'accept-encoding':'gzip'}});
+ assert.equal(js.headers.get('content-encoding'),'gzip');assert.equal(js.headers.get('cache-control'),'no-cache');
+ assert.equal(js.headers.get('x-content-type-options'),'nosniff');assert.match(js.headers.get('content-security-policy'),/script-src 'self'/);
+ assert.match(await js.text(),/function render/);
+ const again=await fetch(base+'/app.js',{headers:{'if-none-match':js.headers.get('etag')}});assert.equal(again.status,304);
+ const img=await fetch(base+'/assets/hotel-meeting-v1.webp');assert.match(img.headers.get('cache-control'),/max-age=86400/);assert.equal(img.headers.get('content-encoding'),null);
+ assert.equal((await fetch(base+'/favicon.svg')).status,200);assert.equal((await fetch(base+'/instructor.html')).status,200);
+});

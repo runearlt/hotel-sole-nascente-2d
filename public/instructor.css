@@ -1,0 +1,24 @@
+:root{color-scheme:light;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#1f3d38;background:#f6f5ef}
+body{margin:0}main{max-width:1180px;margin:0 auto;padding:40px 28px 60px}
+.eyebrow{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a6a4e;margin:0}
+h1{font:500 34px/1.15 ui-serif,Georgia,serif;margin:6px 0 10px}
+.lead{max-width:720px;color:#4b605a;line-height:1.55}
+.drop{display:grid;place-items:center;gap:4px;margin:22px 0 10px;padding:34px;border:2px dashed #b5c6bd;border-radius:14px;background:#fff;cursor:pointer;text-align:center}
+.drop.over{border-color:#2e6f62;background:#eef5f0}.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop span{color:#6c7f79;font-size:14px}.drop:focus-within{outline:3px solid #2e6f6233}
+.errors{color:#8a3d22;font-size:14px;padding-left:18px}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
+.tiles div{background:#fff;border:1px solid #dde4dc;border-radius:10px;padding:12px 14px}
+.tiles dt{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#6c7f79}.tiles dd{margin:4px 0 0;font-size:22px;font-weight:600}
+.actions{display:flex;gap:8px;margin:6px 0 14px}
+button{border:1px solid #2e6f62;background:#2e6f62;color:#fff;border-radius:8px;padding:10px 16px;font:600 14px inherit;cursor:pointer}
+button.secondary{background:#fff;color:#2e6f62}button:disabled{opacity:.45;cursor:default}
+.table-wrap{overflow-x:auto;background:#fff;border:1px solid #dde4dc;border-radius:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{position:sticky;top:0;background:#f4f7f2;text-align:left;font-size:12px;color:#55695f;padding:10px 12px;white-space:nowrap}
+td{padding:10px 12px;border-top:1px solid #eef2ed;vertical-align:top;font-variant-numeric:tabular-nums}
+td small{display:block;color:#8a9a94;font-size:11px}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;background:#fbf1e8;color:#7a4a2c;font-weight:600;font-size:12px}.pill.ok{background:#e9f4ee;color:#1f5a4a}
+details summary{cursor:pointer;color:#2c6b5c;font-weight:600}details p{max-width:420px;line-height:1.45;margin:6px 0}
+.foot{margin-top:20px;font-size:13px;color:#6c7f79}
+@media(max-width:700px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}main{padding:24px 14px}}

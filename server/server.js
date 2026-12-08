@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { gzipSync } from 'node:zlib';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,6 +81,9 @@ export function createGameServer({converseFn=converse,config=defaults,conversati
   const clientIp=req=>{const forwarded=config.trustProxy?String(req.headers['x-forwarded-for']||'').split(',').map(v=>v.trim()).filter(Boolean).at(-1):null;return forwarded||req.socket.remoteAddress||'unknown';};
   const commit=/^[a-f0-9]{40}$/i.test(process.env.RENDER_GIT_COMMIT||'')?process.env.RENDER_GIT_COMMIT:null;
   return createServer(async (req, res) => {
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Referrer-Policy','same-origin');
+    res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'");
     if (req.method==='GET' && req.url==='/api/status') return json(res,200,{version:'actor-cards-v1',commit,mode:config.mode,apiConfigured:Boolean(process.env.OPENAI_API_KEY?.trim()),model:config.model,providerVerified:false,provider:health.status()});
     if (req.method === 'POST' && req.url === '/api/actor') {
       try {
@@ -108,9 +112,16 @@ export function createGameServer({converseFn=converse,config=defaults,conversati
       if (path !== root && !path.startsWith(root + sep)) return json(res, 404, { error: 'Not found.' });
       const info = await stat(path);
       if (!info.isFile()) return json(res, 404, { error: 'Not found.' });
-      res.writeHead(200, { 'Content-Type': types[extname(path)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+      const ext=extname(path),etag=`W/"${info.size.toString(36)}-${Math.floor(info.mtimeMs).toString(36)}"`;
+      // Images change name when they change; code and pages revalidate on every load (cheap with the ETag).
+      const headers={ 'Content-Type': types[ext] || 'application/octet-stream', 'Cache-Control': ['.webp','.png','.ico','.woff2'].includes(ext) ? 'public, max-age=86400' : 'no-cache', ETag: etag, Vary: 'Accept-Encoding' };
+      if (req.headers['if-none-match']===etag) { res.writeHead(304, headers); return res.end(); }
+      let body=await readFile(path);
+      if (['.html','.js','.css','.json','.svg'].includes(ext) && /\bgzip\b/.test(String(req.headers['accept-encoding']||'')) && body.length>1024) { body=gzipSync(body); headers['Content-Encoding']='gzip'; }
+      headers['Content-Length']=body.length;
+      res.writeHead(200, headers);
       if (req.method === 'HEAD') return res.end();
-      res.end(await readFile(path));
+      res.end(body);
     } catch { json(res, 404, { error: 'Not found.' }); }
   });
 }
