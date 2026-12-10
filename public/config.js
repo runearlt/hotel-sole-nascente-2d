@@ -1,5 +1,8 @@
+
+import { HOTEL_DEMO } from './hotel-demo.js';
 // Illustrative bakery and winery extensions. Hotel case facts live in case-hotel.js.
 export const SCENARIO = Object.freeze({
+  hotel: HOTEL_DEMO,
   label: 'Game extensions · illustrative data',
   breakfast: {
     guests: 60, revenuePerBreakfast: 3, rollsPerGuest: 1, fixedOvenCount: 1,
@@ -23,11 +26,11 @@ export const SCENARIO = Object.freeze({
 export const ACTORS = Object.freeze({
   hotel: {
     name: 'Lucia', role: 'Hotel manager', personality: 'Practical, careful with claims',
-    objective: 'Interpret the original case’s guest-group demand, TR, MR and price elasticities.',
-    knownFacts: ['78-room physical capacity', 'Seasonal occupancy', 'Three customer-group demand estimates in DKK'],
-    model: 'Original case Table 3 gives inverse demand by customer group and Q in room-nights.',
-    assumptions: ['Group demand period is distinct from nightly room capacity', 'No room-level cost function supplied'],
-    introduction: 'Welcome to Hotel Sole Nascente. Let’s examine how our different guests respond to prices.',
+    objective: 'Use the linked EUR demonstration to derive revenue functions, calculate elasticity and test a room rate.',
+    knownFacts: ['80-room nightly capacity', '€170 with 69 requested rooms', '€190 with 54 requested rooms'],
+    model: 'Students derive linear demand from observations held by different staff members.',
+    assumptions: ['Comparable season, booking window, competitors and service', 'No room-level cost function supplied'],
+    introduction: 'Welcome. I can share our supplied prices and bookings so you can investigate the room-rate decision.',
     openingQuestion: 'price'
   },
   bakery: {
