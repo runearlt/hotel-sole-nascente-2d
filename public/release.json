@@ -1,0 +1,6 @@
+{
+  "version": "2026-12-10",
+  "label": "10.12.2026",
+  "scenario": "80-room EUR demonstration",
+  "actorPolicy": "One price\u2013quantity observation per pricing actor; students perform calculations."
+}
