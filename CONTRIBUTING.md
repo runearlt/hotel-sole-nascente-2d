@@ -1,5 +1,7 @@
 # Working on Hotel Sole Nascente
 
+> **Current setup:** the live site deploys from `seated-2d-experience`. Branch from it and open PRs into it (see CLAUDE.md). The `main`/`development` flow below describes the older setup.
+
 `main` is the stable version. `development` is the working version deployed at [the development game](https://hotel-sole-nascente-2d-dev.onrender.com/). Do not edit either branch directly for routine changes.
 
 1. Create a short branch from `development`, such as `feature/clearer-elasticity-feedback`.
