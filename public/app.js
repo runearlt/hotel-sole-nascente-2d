@@ -1,16 +1,17 @@
+
 import { SCENARIO, ACTORS } from './config.js';
 import { bakeryOutcome, wineOutcome, eur, round } from './economics.js';
 import { Town, STREET_PEOPLE, streetChoice, bestStreetChoice } from './town.js';
 import { BusinessInterior, ROOM_STAFF } from './interior.js';
-import { answerFreeQuestion, FREE_AGENTS, factReply } from './free-agents.js';
-import { blankCaseHotel, caseHotelTask, evaluateCaseHotel, caseHotelComplete, caseHotelStage, dkk } from './case-hotel.js';
+import { answerFreeQuestion, FREE_AGENTS } from './free-agents.js';
+import { blankCaseHotel, caseHotelTask, evaluateCaseHotel, caseHotelComplete, caseHotelStage } from './case-hotel.js';
 
 const KEY = 'sole-bay-simulation-v1';
 const main = document.querySelector('#main');
 const ROOM_IDS = ['hotel', 'bakery', 'winery'];
 const emptyScratch = () => ({ left: '', operator: '+', right: '', notes: '' });
 const blank = () => ({
-  mode: null, view: 'town', actor: null, overlay: null, mapVersion: 2, caseVersion: 1, player: { x: 500, y: 250, color: '#477f9a' },
+  mode: null, view: 'town', actor: null, overlay: null, mapVersion: 2, caseVersion: 4, player: { x: 500, y: 250, color: '#477f9a' },
   hotelPlayer: { x: 450, y: 456, color: '#477f9a' }, bakeryPlayer: { x: 450, y: 480, color: '#477f9a' }, wineryPlayer: { x: 450, y: 480, color: '#477f9a' },
   roomPeople: { hotel: 'lucia', bakery: 'marta', winery: 'sofia' }, notebookReturn: 'town', streetId: null, street: {},
   interviews: { hotel: [], bakery: [], winery: [] }, replies: {}, visits: [],
@@ -25,11 +26,12 @@ state.interviews ||= { hotel: [], bakery: [], winery: [] };
 state.breakfast ||= blank().breakfast; state.winery ||= blank().winery;
 state.caseHotel ||= blankCaseHotel();
 state.drafts ||= {};
-if (stored && stored.caseVersion !== 1) {
-  state.interviews.hotel = [];
-  state.replies.hotel = null;
-  state.caseHotel = blankCaseHotel();
-  state.caseVersion = 1;
+// Keep previous DKK work available for export; never apply it to the restored EUR exercise.
+if (stored && stored.caseVersion !== 4) {
+  state.archives = [...(state.archives || []), { label: 'Previous hotel exercise', savedAt: new Date().toISOString(), caseHotel: state.caseHotel, interviews: state.interviews.hotel, log: state.log?.filter(row => row.actor === 'hotel') || [], drafts: Object.fromEntries(Object.entries(state.drafts).filter(([key]) => key.startsWith('case-hotel-'))) }];
+  state.log = (state.log || []).filter(row => row.actor !== 'hotel');
+  for (const key of Object.keys(state.drafts)) if (key.startsWith('case-hotel-')) delete state.drafts[key];
+  state.interviews.hotel = []; state.replies.hotel = null; state.caseHotel = blankCaseHotel(); state.caseVersion = 4;
 }
 state.hints ||= {}; state.log ||= []; state.player ||= blank().player;
 state.hotelPlayer ||= blank().hotelPlayer;
@@ -78,17 +80,16 @@ const asked = (actor, id) => state.interviews[actor]?.includes(id);
 const has = (actor, ids) => ids.every(id => asked(actor, id));
 const Q = {
   hotel: [
-    ['price', 'How many rooms does this hotel have, and what units does the case use?', () => `The hotel has 78 rooms. Table 3 prices are in DKK, and Q is room-nights demanded by each guest group over the case period.`],
-    ['bookings', 'How do occupancy and season affect the hotel?', () => 'We close in January for maintenance. Occupancy varies with season; the case illustrates May at 45% occupancy over 31 days.'],
-    ['other', 'What are the demand estimates for the three guest groups?', () => 'Table 3 gives inverse demand: A: P = 2400 − 0.05Q; B: P = 2100 − 0.07Q; C: P = 1800 − 0.06Q. P is in DKK and Q in room-nights.'],
-    ['comparable', 'Who are groups A, B and C?', () => 'A is individual travelers without children (about 50% of high-season stays), B is group travelers (30%), and C is families with children (10%). The remaining 10% is mixed.'],
-    ['full', 'What is the hotel’s physical room capacity?', () => 'There are 78 rooms, including two small single rooms and six family rooms. A room-night is one room occupied for one night.'],
-    ['costs', 'Can the case show a profit-maximizing room price?', () => 'The case does not give a room-level cost function. Revenue and price sensitivity alone cannot establish the profit-maximizing nightly rate.'],
-    ['changes', 'What else might change demand?', () => 'A festival, competitor pricing, the season, or booking timing could shift demand. We keep those conditions fixed for this classroom investigation.'],
-    ['supply', 'Does breakfast supply affect the hotel?', () => 'Yes. If the bakery cannot serve every breakfast guest, service quality suffers. The hotel’s breakfast revenue and bread order cost are separate from room revenue.'],
-    ['income', 'What income elasticities does Table 3 give?', () => 'Ask Marco for the estimates by guest group.'],
-    ['cross', 'What does Table 3 say about Offers A and B?', () => 'Ask Marco for the cross-price estimates.'],
-    ['events', 'What challenges does the case describe?', () => 'Ask Lucia about the hotel’s wider challenges.']
+    ['price', 'What room price and bookings did you record?', () => FREE_AGENTS.lucia.facts[0].say()],
+    ['bookings', 'How many rooms were requested at your room price?', () => FREE_AGENTS.lucia.facts[1].say()],
+    ['other', 'What comparison price and bookings did you record?', () => FREE_AGENTS.marco.facts[0].say()],
+    ['comparable', 'Are conditions comparable?', () => FREE_AGENTS.marco.facts[1].say()],
+    ['full', 'What is the nightly room capacity?', () => FREE_AGENTS.elena.facts[0].say()],
+    ['costs', 'What operating-cost information is available?', () => FREE_AGENTS.elena.facts[1].say()],
+    ['events', 'What conditions are held fixed?', () => FREE_AGENTS.lucia.facts[2].say()],
+    ['supply', 'Who knows about the breakfast order?', () => FREE_AGENTS.lucia.facts[3].say()],
+    ['income', 'Are income-elasticity estimates supplied?', () => FREE_AGENTS.marco.facts[2].say()],
+    ['cross', 'Are cross-price elasticities supplied?', () => FREE_AGENTS.marco.facts[3].say()]
   ],
   bakery: [
     ['order', 'What does the hotel need from your bakery?', () => `${SCENARIO.breakfast.guests} guests need one roll each. The hotel earns ${eur(SCENARIO.breakfast.revenuePerBreakfast)} per breakfast served in this simplified breakfast contract.`],
@@ -101,7 +102,7 @@ const Q = {
   winery: [
     ['options', 'Which wines could the hotel buy?', () => `The hotel forecasts ${dinnerBottles()} dinners. House wine costs €8 per bottle. Estate reserve costs €12 per bottle; house wine can cover any remaining dinners.`],
     ['stock', 'Can the estate supply every dinner?', () => 'No. Our estate reserve is limited to 60 bottles this period. The house wine can cover the rest.'],
-    ['forecast', 'How many bottles should the hotel plan for?', () => `This optional extension assumes ${nextPeriodGuests()} resident dinner guests plus ${SCENARIO.wine.outsideDiners} outside diners and one bottle per dinner. This forecast is illustrative and independent of Table 3 room-night demand.`],
+    ['forecast', 'How many bottles should the hotel plan for?', () => `This optional extension assumes ${nextPeriodGuests()} resident dinner guests plus ${SCENARIO.wine.outsideDiners} outside diners and one bottle per dinner. This forecast is illustrative and independent of the hotel room-pricing observations.`],
     ['taste', 'What did the tasting tell you?', () => 'In a small tasting panel, the house wine scored 7/10 and the estate reserve 9/10. That is a preference signal, not a measured increase in hotel profit or satisfaction.'],
     ['investment', 'Should the hotel build its own winery?', () => 'That is a later investment question. We would need an initial cost, expected future cash flows, a discount rate, and risk before calculating NPV. Buying wine now does not answer it.']
   ]
@@ -114,9 +115,11 @@ function recommended(actor) {
 }
 function question(actor, id) {
   const item = Q[actor].find(row => row[0] === id); if (!item) return;
-  const fact = FREE_AGENTS[state.roomPeople[actor]]?.facts.find(entry => entry.id === id);
-  const answer = fact ? factReply(state.roomPeople[actor], fact, item[1], { nextPeriodGuests: nextPeriodGuests() }) : item[2]();
-  if (!asked(actor, id)) state.interviews[actor].push(id);
+  const personId = state.roomPeople[actor];
+  // Guided and free-text interviews use the same role boundaries and evidence credit.
+  const result = answerFreeQuestion(personId, item[1], { nextPeriodGuests: nextPeriodGuests() });
+  const answer = result.answer;
+  for (const key of result.factIds || []) if (!asked(actor, key)) state.interviews[actor].push(key);
   state.replies[actor] = { id, answer };
   record('question', actor, item[1], { answer, speaker: ROOM_IDS.includes(state.view) ? roomPerson()?.name : ACTORS[actor].name }); render();
 }
@@ -189,15 +192,14 @@ function roomGuide(actor) {
   return null;
 }
 function nextTask() {
-  if (!state.visits.includes('hotel')) return { actor: 'hotel', label: 'Meet Lucia at the hotel', action: 'Ask about the 78-room hotel and its seasonal guests.' };
-  if (!has('hotel', ['price', 'bookings'])) return { actor: 'hotel', label: 'Ask Lucia about the case', action: 'Find the hotel capacity, the case units and how occupancy varies.' };
-  if (!has('hotel', ['other', 'comparable'])) return { actor: 'hotel', label: 'Ask Marco about guest groups', action: 'Collect the group definitions and Table 3 demand curves.' };
+  if (!state.visits.includes('hotel')) return { actor: 'hotel', label: 'Meet Lucia at the hotel', action: 'Ask about the 80-room hotel and the EUR reference observations.' };
+  if (!has('hotel', ['price', 'bookings'])) return { actor: 'hotel', label: 'Ask Lucia about the case', action: 'Collect her reference price and bookings, including the units.' };
+  if (!has('hotel', ['other', 'comparable'])) return { actor: 'hotel', label: 'Ask Marco about the comparison', action: 'Collect his comparison observation and the comparable conditions.' };
   if (!has('hotel', ['full', 'costs'])) return { actor: 'hotel', label: 'Ask Elena about capacity and costs', action: 'Distinguish nightly room capacity from period demand and identify missing cost information.' };
-  if (!state.caseHotel.mr) return { actor: 'hotel', label: 'Find demand, TR and MR', action: 'Use the original case demand curve for group A to work out TR and MR.' };
-  if (!state.caseHotel.elasticity) return { actor: 'hotel', label: 'Compare price elasticities', action: 'Calculate price elasticity for groups A, B and C at DKK 1,400.' };
-  if (!state.caseHotel.interpretation) return { actor: 'hotel', label: 'Advise the hotel', action: 'Interpret income and cross-price elasticities and reflect on pricing uncertainty.' };
-  if (!state.caseHotel.demandModel) return { actor: 'hotel', label: '4.1.3 · Build a demand model', action: 'Define a multiple demand function and explain its coefficient signs and magnitudes.' };
-  if (!state.caseHotel.changes) return { actor: 'hotel', label: '4.1.4 · Analyze case events', action: 'Explain how case events could change sensitivity to substitute and complement prices.' };
+  if (!state.caseHotel.demand) return { actor: 'hotel', label: 'Derive the demand function', action: 'Use the two points collected from different actors, then check your function in the workspace.' };
+  if (!state.caseHotel.mr) return { actor: 'hotel', label: 'Derive TR and MR', action: 'Use your checked demand function to work out TR and MR.' };
+  if (!state.caseHotel.elasticity) return { actor: 'hotel', label: 'Calculate price elasticity', action: 'Calculate price elasticity of requested rooms at €170.' };
+  if (!state.caseHotel.interpretation) return { actor: 'hotel', label: 'Advise the hotel', action: 'Predict demand, capped sales and room revenue for your chosen rate.' };
   return { actor: 'hotel', label: 'Hotel case complete · Review your notebook', action: 'Export your work for discussion. Bakery, wine and street practice are optional extensions.' };
 }
 function nextPeriodGuests() { return SCENARIO.breakfast.guests; }
@@ -205,18 +207,18 @@ function dinnerBottles() { return nextPeriodGuests() + SCENARIO.wine.outsideDine
 function townView() {
   const task = nextTask();
   const breakfast = state.breakfast.decision;
-  const milestones = [has('hotel', ['price', 'bookings', 'other', 'comparable', 'full', 'costs']), !!state.caseHotel.mr, !!state.caseHotel.elasticity, !!state.caseHotel.interpretation, !!state.caseHotel.demandModel, !!state.caseHotel.changes];
+  const milestones = [has('hotel', ['price', 'bookings', 'other', 'comparable', 'full', 'costs']), !!state.caseHotel.demand, !!state.caseHotel.mr, !!state.caseHotel.elasticity, !!state.caseHotel.interpretation];
   const finished = milestones.filter(Boolean).length;
-  return `<div class="game-heading"><div><p class="eyebrow">Sirmione · Lake Garda · Original case</p><h1>Hotel Sole Nascente</h1></div><span class="game-day">${finished} / ${milestones.length} hotel steps</span></div><p class="notice">${caseHotelComplete(state.caseHotel) ? 'Hotel case completed. Export your notebook for instructor review. Try the optional extensions if you wish.' : 'Main assignment: complete hotel case questions 4.1.1–4.1.4. Follow the current objective to interview staff and complete your calculations and analysis.'} Bakery, wine and street exercises use separate illustrative data and are optional.</p>
+  return `<div class="game-heading"><div><p class="eyebrow">Sirmione · Lake Garda · 80-room EUR demonstration</p><h1>Hotel Sole Nascente</h1></div><span class="game-day">${finished} / ${milestones.length} hotel steps</span></div><p class="notice">${caseHotelComplete(state.caseHotel) ? 'Hotel case completed. Export your notebook for instructor review. Try the optional extensions if you wish.' : 'Main assignment: gather two observations, derive demand, calculate TR/MR and elasticity, then test a room rate. Follow the current objective to interview staff and complete your calculations and analysis.'} Bakery, wine and street exercises use separate illustrative data and are optional.</p>
     <div class="mode-status"><span>Conversation mode: <b>${state.mode === 'free' ? 'Ask your own questions' : 'Guided'}</b></span><button type="button" data-action="change-mode">Change mode</button></div>
     <section class="game-shell" aria-label="Riviera district">
       <div class="town-stage"><canvas id="town-canvas" width="1800" height="1080" tabindex="0" aria-label="Walkable Italian coastal district. Enter the hotel, bakery, or vineyard; Ana and Enzo walk the streets with optional utility questions. Arrow keys or WASD move; E interacts. People and buildings can also be clicked."></canvas><div class="mobile-map-label hotel"><b>HOTEL SOLE NASCENTE</b><span>Pricing · demand · elasticity</span></div><div class="mobile-map-label bakery"><b>MARTA’S BAKERY</b><span>Production theory</span></div><div class="mobile-map-label winery"><b>SOLE VINEYARD</b><span>Wine purchasing</span></div>${state.overlay === 'street' ? streetOverlay() : state.overlay === 'dialogue' ? dialogueOverlay() : state.overlay === 'workspace' ? workspaceOverlay() : ''}</div>
       <div class="game-status"><div class="game-objective"><span>Current objective</span><strong>${esc(task.label)}</strong></div><button class="game-go" data-visit="${task.actor}">Enter ${task.actor === 'hotel' ? 'hotel' : task.actor === 'bakery' ? 'bakery' : 'vineyard'} <span aria-hidden="true">→</span></button><div class="game-steps" role="img" aria-label="${finished} of ${milestones.length} milestones complete">${milestones.map(done => `<i class="${done ? 'done' : ''}"></i>`).join('')}</div></div>
       <div class="town-controls"><div class="touch-controls" aria-label="Movement controls"><button data-move="arrowleft" aria-label="Move left" title="Move left">◀</button><button data-move="arrowup" aria-label="Move up" title="Move up">▲</button><button data-move="arrowdown" aria-label="Move down" title="Move down">▼</button><button data-move="arrowright" aria-label="Move right" title="Move right">▶</button><button data-action="talk" aria-label="Talk nearby" title="Talk nearby">✦</button></div></div>
     </section>
-    <nav class="district-links" aria-label="Places to visit">${[['hotel', 'Hotel Sole Nascente · Main case', 'Lucia, Marco, Elena · Questions 4.1.1–4.1.4'], ['bakery', 'Marta’s Bakery · Optional', 'Marta, Paolo · Production and marginal product'], ['winery', 'Sole Vineyard · Optional', 'Sofia, Giulia · Wine supply and purchasing']].map(([id, name, topic]) => `<button class="district-link" data-visit="${id}"><span class="district-symbol ${id}" aria-hidden="true"></span><span><strong>${name}</strong><small>${topic}</small></span><span aria-hidden="true">→</span></button>`).join('')}</nav>
+    <nav class="district-links" aria-label="Places to visit">${[['hotel', 'Hotel Sole Nascente · Main case', 'Lucia, Marco, Elena · Demand, revenue and pricing'], ['bakery', 'Marta’s Bakery · Optional', 'Marta, Paolo · Production and marginal product'], ['winery', 'Sole Vineyard · Optional', 'Sofia, Giulia · Wine supply and purchasing']].map(([id, name, topic]) => `<button class="district-link" data-visit="${id}"><span class="district-symbol ${id}" aria-hidden="true"></span><span><strong>${name}</strong><small>${topic}</small></span><span aria-hidden="true">→</span></button>`).join('')}</nav>
     <nav class="street-links" aria-label="Optional street exercises"><span>Street practice · Utility maximization</span>${STREET_PEOPLE.map(person => `<button data-street="${person.id}"><b>${esc(person.name)}</b><small>${esc(person.role)} · ${state.street[person.id]?.solved ? 'Solved' : 'Quick choice'}</small><span aria-hidden="true">→</span></button>`).join('')}</nav>
-    <details class="hotel-ledger"><summary>Case and extensions <span>${state.log.length} notes saved</span></summary><div class="ledger-content"><div><div class="metric-row"><span>Original hotel</span><strong>78 rooms</strong></div><div class="metric-row"><span>Hotel case</span><strong>${state.caseHotel.interpretation ? 'Advice saved' : 'In progress'}</strong></div><div class="metric-row"><span>Bakery extension</span><strong>${breakfast ? `${breakfast.served} / 60 served` : 'To arrange'}</strong></div></div><div><p>The attached hotel case uses DKK and customer-group room-nights. Bakery and winery use separate illustrative euro data; their guest counts do not come from the original case.</p></div></div></details>`;
+    <details class="hotel-ledger"><summary>Case and extensions <span>${state.log.length} notes saved</span></summary><div class="ledger-content"><div><div class="metric-row"><span>Hotel demonstration</span><strong>80 rooms</strong></div><div class="metric-row"><span>Hotel case</span><strong>${state.caseHotel.interpretation ? 'Advice saved' : 'In progress'}</strong></div><div class="metric-row"><span>Bakery extension</span><strong>${breakfast ? `${breakfast.served} / 60 served` : 'To arrange'}</strong></div></div><div><p>This hotel demonstration uses EUR per room-night and rooms requested for one night. The optional bakery and winery exercises use separate illustrative assumptions.</p></div></div></details>`;
 }
 function roomView(actor) {
   const staff = ROOM_STAFF[actor], guide = roomGuide(actor);
@@ -224,7 +226,7 @@ function roomView(actor) {
   const extensionComplete = actor === 'bakery' ? !!state.breakfast.decision?.reflection : actor === 'winery' ? !!state.winery.reflection && !state.winery.needsReview : false;
   const townNext = actor !== 'hotel' && extensionComplete;
   const steps = actor === 'hotel'
-    ? [has('hotel', ['price', 'bookings', 'other', 'comparable', 'full', 'costs']), !!state.caseHotel.mr, !!state.caseHotel.elasticity, !!state.caseHotel.interpretation, !!state.caseHotel.demandModel, !!state.caseHotel.changes]
+    ? [has('hotel', ['price', 'bookings', 'other', 'comparable', 'full', 'costs']), !!state.caseHotel.demand, !!state.caseHotel.mr, !!state.caseHotel.elasticity, !!state.caseHotel.interpretation]
     : actor === 'bakery'
       ? [has('bakery', ['order', 'cost']), has('bakery', ['one', 'two', 'three']), state.breakfast.runs.some(run => run.verified), !!state.breakfast.decision, !!state.breakfast.decision?.reflection]
       : [has('winery', ['options', 'taste']), has('winery', ['stock', 'forecast']), !!state.winery.choice && !state.winery.needsReview, !!state.winery.reflection];
@@ -303,7 +305,7 @@ function scratchResult(actor) {
 }
 function formulaHelp(actor) {
   if (actor === 'hotel') {
-    return `<p><code>TR(Q) = P(Q) × Q</code><br><code>MR(Q) = dTR/dQ</code>. Use one customer group's inverse demand at a time.</p><p><code>Q = (P − a) / b</code> for <code>P(Q) = a + bQ</code>.</p><p><code>Price elasticity = (1 / b) × (P / Q)</code>. At ${dkk(1400)}, calculate Q for each group first. Compare absolute elasticities.</p><p>Table 3 Q is group room-nights over a period. The hotel's 78 rooms are a nightly capacity; do not equate these without a common time period.</p>`;
+    return '<p>Derive linear demand from the two observations. Use P(Q) = a + bQ and enter a and b separately.</p><p>After checking demand, use TR(Q) = P(Q) × Q and MR(Q) = dTR/dQ. For price elasticity, use (dQ/dP) × (P/Q).</p><p>Q is rooms requested for one night; actual sales cannot exceed 80. Costs are missing, so revenue does not establish profit.</p>';
   }
   if (actor === 'bakery') return `<p><code>Extra output = new rolls − previous rolls</code><br>Compare the extra rolls from each additional baker.</p><p><code>Order cost = (€20 × bakers) + (€0.60 × rolls produced)</code>.</p><p><code>Guests served = min(rolls, 60)</code><br><code>Contract contribution = (€3 × guests served) − order cost</code>.</p><p>Contribution from this contract is not total hotel profit.</p>`;
   return `<p><code>Purchase cost = (estate bottles × €12) + (house bottles × €8)</code>.</p><p>Cover the forecast dinners, but remember that estate supply is limited to 60 bottles. A tasting score does not measure willingness to pay or profit.</p>`;
@@ -318,7 +320,7 @@ function workspaceOverlay() {
   const task = id === 'hotel' ? caseHotelTask(state.caseHotel, state.interviews.hotel, esc) : id === 'bakery' ? bakeryTask() : wineryTask();
   const latest = state.log.filter(entry => entry.actor === id && entry.kind === 'question').slice(0, 3);
   return `<div class="scene-shade"></div><section class="mini-workspace business-${id}" role="dialog" aria-modal="true" aria-label="${id === 'hotel' ? 'Hotel' : esc(actor.name)} calculation workspace">
-    <div class="mini-head"><div><small>${esc(contact.role)} · ${id === 'hotel' ? 'Original case' : 'Game extension'}</small><strong>${id === 'hotel' ? 'Hotel case exercises' : id === 'bakery' ? 'Breakfast production' : 'Wine purchasing'}</strong></div><button type="button" data-action="close-overlay" aria-label="Close workspace" title="Close workspace">×</button></div>
+    <div class="mini-head"><div><small>${esc(contact.role)} · ${id === 'hotel' ? '80-room EUR demonstration' : 'Game extension'}</small><strong>${id === 'hotel' ? 'Hotel case exercises' : id === 'bakery' ? 'Breakfast production' : 'Wine purchasing'}</strong></div><button type="button" data-action="close-overlay" aria-label="Close workspace" title="Close workspace">×</button></div>
     <div class="mini-columns"><aside class="mini-tools"><div class="mini-tool-links"><button type="button" class="scene-secondary" data-action="dialogue">← Talk to ${esc(contact.name)}</button><button type="button" class="scene-secondary" data-view="notebook">Notebook</button></div><details class="mini-evidence"><summary>Field notes <small>${latest.length} recent</small></summary><div>${latest.length ? latest.map(entry => `<div class="mini-note"><b>${esc(entry.detail)}</b><p>${esc(entry.data?.answer || '')}</p></div>`).join('') : '<p>No evidence yet. Talk to the owner to begin.</p>'}</div></details><div class="formula-tool"><button type="button" data-action="formula-help" aria-expanded="false" aria-controls="formula-help-${id}">Formula help <span aria-hidden="true">?</span></button><div id="formula-help-${id}" class="formula-content" hidden>${formulaHelp(id)}</div></div>${scratchpad(id)}</aside><div class="mini-task">${task}${id === 'hotel' ? `<div class="button-row"><button class="button secondary" data-action="hint">Need a hint?</button></div>${hintText('hotel')}` : ''}</div></div>
   </section>`;
 }
@@ -364,12 +366,11 @@ function hintText(actor) {
   const level = state.hints[stage ? `hotel-${stage}` : actor] || 0;
   if (!level) return '';
   const hotelHints = {
-    mr: ['For group A, multiply P(Q) by Q to find TR(Q).', 'Differentiate TR(Q) term by term for MR(Q).', 'The Q coefficient in MR is twice the Q² coefficient in TR.'],
-    elasticity: ['Use each group’s own inverse-demand curve.', 'At DKK 1,400, find Q for each group before calculating elasticity.', 'A smaller absolute elasticity means a smaller percentage demand response.'],
-    interpretation: ['An elasticity compares percentage changes, holding other factors fixed.', 'Income elasticity concerns income; cross-price elasticity concerns another product’s price.', 'Interpret both signs and magnitudes, then propose examples of the two offers.'],
-    demandModel: ['List the factors that could affect room-night demand.', 'Choose coefficient signs while holding other variables fixed.', 'Elasticities are not the same as regression coefficients. Define units and say what data estimation would require.'],
-    changes: ['Start with an event described in the case.', 'Separate a change in a price from a change in sensitivity to that price.', 'A baseline demand shift does not prove that Ps or Pk coefficients changed. Explain your assumptions.'],
-    complete: ['Review your saved reasoning in the notebook.', 'Check that your units and assumptions are clear.', 'Export your notebook for discussion with your instructor.']
+    demand: ['Collect Lucia’s observation and Marco’s observation.', 'Check the price and quantity units for both observations.', 'Derive the two coefficients yourself, then enter them separately.'],
+    mr: ['Start from your checked demand function.', 'Multiply P(Q) by Q for total revenue.', 'Differentiate total revenue to obtain marginal revenue.'],
+    elasticity: ['Use the derivative dQ/dP.', 'Evaluate at the specified reference price.', 'Include the sign and explain the percentage relationship.'],
+    interpretation: ['Distinguish rooms requested from rooms sold.', 'Apply the nightly capacity limit.', 'Costs are missing; revenue alone does not establish profit.'],
+    complete: ['Review your saved reasoning.', 'Check your units and assumptions.', 'Export your notebook for discussion.']
   };
   const hints = actor === 'hotel' ? hotelHints[stage]
     : actor === 'bakery' ? ['Compare extra output from each additional baker.', 'A third baker adds five rolls, but the hotel has only 60 guests.', 'Compare the contribution for each plan: breakfast revenue minus the bread order cost.']
@@ -382,10 +383,10 @@ function notebookView() {
   const returnPlace = ROOM_IDS.includes(state.notebookReturn) ? state.notebookReturn : 'town';
   const elasticityWork = state.caseHotel.elasticity;
   return `<div class="screen-head"><div><p class="eyebrow">Saved on this device</p><h1>Field notebook</h1></div><div class="button-row"><button class="button secondary" data-view="${returnPlace}">← ${returnPlace[0].toUpperCase() + returnPlace.slice(1)}</button><button class="button" data-action="export">Export JSON ↓</button></div></div>
-  ${elasticityWork ? `<section class="panel"><h2>4.1.1 · Price elasticity at DKK 1,400</h2><p>${Object.entries(elasticityWork.values).map(([group,value]) => `${esc(group)}: ${esc(value)}`).join(' · ')} · Least sensitive: ${esc(elasticityWork.least)}</p><p>${esc(elasticityWork.explanation || 'Add your written explanation using Review 4.1.1 in the hotel workspace.')}</p></section>` : ''}<div class="notebook-grid"><section class="panel"><h2>Evidence and interviews</h2>${interviews.length ? interviews.map(e => `<div class="entry"><strong>${esc(e.data?.speaker || ACTORS[e.actor]?.name || e.actor)} · ${esc(e.detail)}</strong><p>${esc(e.data?.answer || '')}</p><small>${new Date(e.at).toLocaleString()}</small></div>`).join('') : '<p class="empty">No questions asked yet. Visit a business to begin.</p>'}</section>
+  ${elasticityWork ? `<section class="panel"><h2>Price elasticity at €170</h2><p>${esc(elasticityWork.value)}</p><p>${esc(elasticityWork.explanation || '')}</p></section>` : ''}<div class="notebook-grid"><section class="panel"><h2>Evidence and interviews</h2>${interviews.length ? interviews.map(e => `<div class="entry"><strong>${esc(e.data?.speaker || ACTORS[e.actor]?.name || e.actor)} · ${esc(e.detail)}</strong><p>${esc(e.data?.answer || '')}</p><small>${new Date(e.at).toLocaleString()}</small></div>`).join('') : '<p class="empty">No questions asked yet. Visit a business to begin.</p>'}</section>
   <section class="panel"><h2>Models, tests, and decisions</h2>${work.length ? work.map(e => `<div class="entry"><strong>${esc(e.kind.replaceAll('_',' '))} · ${esc(ACTORS[e.actor]?.name || e.actor)}</strong><p>${esc(e.detail)}</p><small>${new Date(e.at).toLocaleString()}</small></div>`).join('') : '<p class="empty">Your proposals, tests, revisions, hints, and decisions will appear here.</p>'}</section>
-  <section class="panel full"><h2>Hotel case · Questions 4.1.1–4.1.4</h2><p>${caseHotelComplete(state.caseHotel) ? 'Completed · Written reasoning awaits instructor review.' : 'Continue the hotel workspace to finish the main assignment.'}</p>${state.caseHotel.interpretation ? `<h3>4.1.2 · Elasticity interpretation</h3><p>${esc(state.caseHotel.interpretation.reflection)}</p>` : ''}${state.caseHotel.demandModel ? `<h3>4.1.3 · Multiple demand model</h3><p>${esc(state.caseHotel.demandModel.model)}</p>` : ''}${state.caseHotel.changes ? `<h3>4.1.4 · Case events: ${esc(state.caseHotel.changes.event)}</h3><p>${esc(state.caseHotel.changes.reflection)}</p>` : ''}</section>
-  <section class="panel full"><h2>Current results</h2><div class="field-grid"><div><div class="metric-row"><span>Hotel TR and MR</span><strong>${state.caseHotel.mr ? 'Completed' : 'To explore'}</strong></div><div class="metric-row"><span>Hotel elasticity</span><strong>${state.caseHotel.elasticity ? 'Three groups compared' : 'To explore'}</strong></div><div class="metric-row"><span>Hotel advice</span><strong>${state.caseHotel.interpretation ? 'Saved' : 'To write'}</strong></div></div><div><div class="metric-row"><span>Bakery extension</span><strong>${state.breakfast.decision ? `${state.breakfast.decision.bakers} bakers` : 'Not decided'}</strong></div><div class="metric-row"><span>Wine extension</span><strong>${state.winery.choice ? (state.winery.choice === 'house' ? 'House' : 'Mixed') : 'Not decided'}</strong></div></div></div><p class="muted" style="font-size:12px">The attached hotel case uses DKK. Bakery and winery are separate illustrative euro exercises. Export your notebook before clearing browser storage.</p></section></div>`;
+  <section class="panel full"><h2>Hotel pricing exercise</h2><p>${caseHotelComplete(state.caseHotel) ? 'Completed · Written reasoning awaits instructor review.' : 'Continue the hotel workspace to finish the main assignment.'}</p>${state.caseHotel.interpretation ? `<h3>Your room-rate recommendation</h3><p>${esc(state.caseHotel.interpretation.reflection)}</p>` : ''}</section>
+  <section class="panel full"><h2>Current results</h2><div class="field-grid"><div><div class="metric-row"><span>Hotel TR and MR</span><strong>${state.caseHotel.mr ? 'Completed' : 'To explore'}</strong></div><div class="metric-row"><span>Hotel elasticity</span><strong>${state.caseHotel.elasticity ? 'Reference price checked' : 'To explore'}</strong></div><div class="metric-row"><span>Hotel advice</span><strong>${state.caseHotel.interpretation ? 'Saved' : 'To write'}</strong></div></div><div><div class="metric-row"><span>Bakery extension</span><strong>${state.breakfast.decision ? `${state.breakfast.decision.bakers} bakers` : 'Not decided'}</strong></div><div class="metric-row"><span>Wine extension</span><strong>${state.winery.choice ? (state.winery.choice === 'house' ? 'House' : 'Mixed') : 'Not decided'}</strong></div></div></div><p class="muted" style="font-size:12px">The hotel exercise uses the restored 80-room EUR demonstration. Bakery and winery are separate illustrative euro exercises. Export your notebook before clearing browser storage.</p></section></div>`;
 }
 function render() {
   if (town) { town.destroy(); town = null; }
@@ -416,7 +417,7 @@ function render() {
   }
 }
 function modeView() {
-  return `<section class="mode-picker" aria-labelledby="mode-title"><p class="eyebrow">Hotel Sole Nascente · Sirmione, Lake Garda</p><h1 id="mode-title">Investigate the hotel case</h1><p>Your main assignment is questions 4.1.1–4.1.4: price elasticity, income and cross-price elasticity, a multiple demand model and changing market conditions. Interview Lucia, Marco and Elena, then use the hotel workspace. Prices are in DKK; the hotel has 78 rooms.</p><p>Bakery, winery and street exercises are optional extensions with separate illustrative euro data. Choose how to interview the staff:</p><div class="mode-cards"><button type="button" data-mode="guided"><strong>Guided</strong><span>Choose prepared questions when you talk to someone.</span></button><button type="button" data-mode="free"><strong>Ask your own questions</strong><span>Write your questions. People share facts; you make the calculations and decisions.</span></button></div><small>You can change modes later. Your progress stays on this device. Export your notebook when you finish.</small></section>`;
+  return `<section class="mode-picker" aria-labelledby="mode-title"><p class="eyebrow">Hotel Sole Nascente · Sirmione, Lake Garda</p><h1 id="mode-title">Investigate the hotel case</h1><p>Interview Lucia and Marco to collect one price–quantity observation from each. Derive demand yourself, enter its two coefficients separately, then continue with TR/MR, elasticity and a room-rate recommendation. Elena holds capacity and cost information. Prices are in EUR; this demonstration has 80 rooms.</p><p>Bakery, winery and street exercises are optional extensions with separate illustrative euro data. Choose how to interview the staff:</p><div class="mode-cards"><button type="button" data-mode="guided"><strong>Guided</strong><span>Choose prepared questions when you talk to someone.</span></button><button type="button" data-mode="free"><strong>Ask your own questions</strong><span>Write your questions. People share facts; you make the calculations and decisions.</span></button></div><small>You can change modes later. Your progress stays on this device. Export your notebook when you finish.</small></section>`;
 }
 function bindTouch() {
   document.querySelectorAll('[data-move]').forEach(button => {
@@ -545,8 +546,8 @@ main.addEventListener('click', e => {
   if (review && state.caseHotel[review.dataset.caseStep]) {
     const step = review.dataset.caseStep;
     const result = state.caseHotel[step];
-    const formName = { mr: 'case-hotel-mr', elasticity: 'case-hotel-elasticity', interpretation: 'case-hotel-advice', demandModel: 'case-hotel-model', changes: 'case-hotel-changes' }[step];
-    if (!state.drafts[formName]) state.drafts[formName] = step === 'elasticity' ? { ...result.values, least: result.least, explanation: result.explanation || '' } : { ...result };
+    const formName = { demand: 'case-hotel-demand', mr: 'case-hotel-mr', elasticity: 'case-hotel-elasticity', interpretation: 'case-hotel-advice', demandModel: 'case-hotel-model', changes: 'case-hotel-changes' }[step];
+    if (!state.drafts[formName]) state.drafts[formName] = { ...result };
     state.caseHotel.editing = step;
     state.caseHotel.feedback = '';
     state.actor = 'hotel'; state.view = 'hotel'; state.overlay = 'workspace';
@@ -602,4 +603,5 @@ window.addEventListener('keydown', e => {
   if (choice) question(state.actor, choice);
 });
 document.querySelector('#restart').addEventListener('click', () => { if (!confirm('Restart this simulation? This clears all saved interviews, tests, and decisions on this device.')) return; localStorage.removeItem(KEY); state = blank(); render(); toast('New simulation started'); });
+if (stored && stored.caseVersion !== 4) save();
 render();
