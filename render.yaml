@@ -7,13 +7,15 @@ services:
     buildCommand: "npm ci --omit=dev"
     startCommand: "npm start"
     envVars:
+      # Matches the live service. With no valid key the server falls back to pre-written replies.
       - key: ACTOR_API_MODE
-        value: offline
+        value: live
       - key: OPENAI_MODEL
         value: gpt-5-mini
       - key: ACTOR_MAX_CALLS_PER_DAY
         value: "400"
       - key: ACTOR_TRUST_PROXY
         value: "1"
+      # Secrets: set the value in the Render dashboard only. Add future API keys the same way.
       - key: OPENAI_API_KEY
         sync: false

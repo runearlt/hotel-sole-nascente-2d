@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "node --env-file-if-exists=.env server/server.js",
     "start": "node server/server.js",
     "test": "node --import ./tests/no-paid-calls.mjs --test tests/*.test.mjs",
     "start:offline": "node tests/offline-server.mjs",
