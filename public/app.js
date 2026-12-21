@@ -1,4 +1,6 @@
 
+import {mountCityWalking,ENTRANCES} from './city-walk.js';
+
 import {DISTRICTS, cityView, districtView, cityIllustration, mountCity3D} from './city-world.js';
 
 import { SCENARIO, ACTORS } from './config.js';
@@ -13,7 +15,7 @@ const main = document.querySelector('#main');
 const ROOM_IDS = ['hotel', 'bakery', 'winery'];
 const emptyScratch = () => ({ left: '', operator: '+', right: '', notes: '' });
 const blank = () => ({
-  worldVersion:1, district:'garda', cityRenderer:'2d', mode: null, view: 'city', actor: null, overlay: null, mapVersion: 2, caseVersion: 4, player: { x: 500, y: 250, color: '#477f9a' },
+  worldVersion:1, cityPositions:{}, district:'garda', cityRenderer:'2d', mode: null, view: 'city', actor: null, overlay: null, mapVersion: 2, caseVersion: 4, player: { x: 500, y: 250, color: '#477f9a' },
   hotelPlayer: { x: 450, y: 456, color: '#477f9a' }, bakeryPlayer: { x: 450, y: 480, color: '#477f9a' }, wineryPlayer: { x: 450, y: 480, color: '#477f9a' },
   roomPeople: { hotel: 'lucia', bakery: 'marta', winery: 'sofia' }, notebookReturn: 'town', streetId: null, street: {},
   interviews: { hotel: [], bakery: [], winery: [] }, replies: {}, visits: [],
@@ -25,6 +27,7 @@ let state, stored = null;
 try { stored = JSON.parse(localStorage.getItem(KEY) || 'null'); state = { ...blank(), ...stored }; } catch { state = blank(); }
 if (stored && !stored.mode) state.mode = 'guided';
 if (stored && !stored.worldVersion) { state.worldVersion=1; state.view='city'; state.overlay=null; }
+state.cityPositions ||= {};
 if (!DISTRICTS[state.district]) state.district='garda';
 if (!['2d','3d'].includes(state.cityRenderer)) state.cityRenderer='2d';
 state.interviews ||= { hotel: [], bakery: [], winery: [] };
@@ -50,6 +53,7 @@ if (stored && stored.mapVersion !== 2) {
 }
 state.scratchpads ||= {};
 for (const actor of ['hotel', 'bakery', 'winery']) state.scratchpads[actor] = { ...emptyScratch(), ...state.scratchpads[actor] };
+let cityWalker=null;
 let cityScene=null, sceneGeneration=0, navigationTimer=null;
 let town = null, interior = null, toastTimer = null, lastMoveSave = 0;
 const roomPerson = (actor = state.actor) => ROOM_STAFF[actor]?.[state.roomPeople[actor]];
@@ -164,7 +168,9 @@ function leaveDistrict(){worldTransition('out',state.district,()=>{state.view='c
 function worldTrail(){return `<nav class="world-trail" aria-label="Location"><button data-action="city-out">Managerial City</button><span> / </span><button data-district="${state.district}">${DISTRICTS[state.district].name}</button><span> / ${ROOM_IDS.includes(state.view)?ACTORS[state.view].role:'Italian town'}</span><button class="city-back" data-action="city-out">↖ Zoom out to city</button></nav>`;}
 function visit(actor) {
   if (!ACTORS[actor]) return;
+  if(cityWalker){cityWalker.destroy();cityWalker=null;}
   state.district=({hotel:'garda',bakery:'market',winery:'vineyard'})[actor];
+  state.cityPositions[state.district]={x:ENTRANCES[actor].x,z:ENTRANCES[actor].z,heading:0};
   if (town) { town.destroy(); town = null; }
   if (interior) { interior.destroy(); interior = null; }
   state.actor = actor;
@@ -410,6 +416,7 @@ function notebookView() {
   <section class="panel full"><h2>Current results</h2><div class="field-grid"><div><div class="metric-row"><span>Hotel TR and MR</span><strong>${state.caseHotel.mr ? 'Completed' : 'To explore'}</strong></div><div class="metric-row"><span>Hotel elasticity</span><strong>${state.caseHotel.elasticity ? 'Reference price checked' : 'To explore'}</strong></div><div class="metric-row"><span>Hotel advice</span><strong>${state.caseHotel.interpretation ? 'Saved' : 'To write'}</strong></div></div><div><div class="metric-row"><span>Bakery extension</span><strong>${state.breakfast.decision ? `${state.breakfast.decision.bakers} bakers` : 'Not decided'}</strong></div><div class="metric-row"><span>Wine extension</span><strong>${state.winery.choice ? (state.winery.choice === 'house' ? 'House' : 'Mixed') : 'Not decided'}</strong></div></div></div><p class="muted" style="font-size:12px">The hotel exercise uses the restored 80-room EUR demonstration. Bakery and winery are separate illustrative euro exercises. Export your notebook before clearing browser storage.</p></section></div>`;
 }
 function render() {
+  if(cityWalker){cityWalker.destroy();cityWalker=null;}
   if (town) { town.destroy(); town = null; }
   if (interior) { interior.destroy(); interior = null; }
   if(cityScene){cityScene.destroy();cityScene=null;}
@@ -419,6 +426,12 @@ function render() {
   main.innerHTML = !state.mode ? modeView() : state.view==='city'?cityView(state):state.view==='district'?districtView(state.district,state)+(state.overlay==='street'?streetOverlay():''):state.view === 'town' ? worldTrail()+townView() : ROOM_IDS.includes(state.view) ? worldTrail()+roomView(state.view) : notebookView();
   main.querySelector('h1')?.setAttribute('tabindex','-1');
   if(state.mode && ['city','district'].includes(state.view) && state.cityRenderer==='3d'){const host=main.querySelector('[data-city-map]');try{if(generation===sceneGeneration)cityScene=mountCity3D(host,state.view==='district'?DISTRICTS[state.district]:null);}catch{host.dataset.webgl='fallback';const status=host.querySelector('.city-render-status');if(status)status.textContent='3D is unavailable on this device. The illustrated map and all exercises remain available.';}}
+  if(state.mode && ['city','district'].includes(state.view)){
+    const host=main.querySelector('[data-city-map]'),key=state.view==='city'?'city':state.district,requestState=state;
+    cityWalker=mountCityWalking(host,{district:state.view==='district'?state.district:null,position:state.cityPositions[key],renderer:cityScene,paused:()=>!!state.overlay||!!navigationTimer,
+      onSave:p=>{if(state!==requestState)return;state.cityPositions[key]=p;save();},
+      onEnter:entry=>entry.kind==='business'?visit(entry.id):openStreet(entry.id),onLeave:leaveDistrict});
+  }
   restoreDrafts();
   if (!state.mode) return;
   if (state.view === 'town') {
