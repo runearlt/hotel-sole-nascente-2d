@@ -181,7 +181,7 @@ function visit(actor) {
 function go(view) {
   if(view==='city'){leaveDistrict();return;}
   if(view==='district'){enterDistrict(state.district);return;}
-  if(view==='town' && ROOM_IDS.includes(state.view)){enterDistrict(state.district);return;}
+  if(view==='town' && ROOM_IDS.includes(state.view)){const entrance=ENTRANCES[state.view];state.cityPositions[entrance.district]={x:entrance.x,z:entrance.z,heading:0};enterDistrict(entrance.district);return;}
   if (town) { town.destroy(); town = null; }
   if (interior) { interior.destroy(); interior = null; }
   if (view === 'notebook') state.notebookReturn = ['city','district','town',...ROOM_IDS].includes(state.view) ? state.view : 'city';
