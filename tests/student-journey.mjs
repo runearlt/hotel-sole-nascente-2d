@@ -21,7 +21,7 @@ try {
    else{await submit('free-question',{question});await page.waitForFunction(()=>!document.querySelector('.free-question button').disabled);}
    return page.locator('.scene-speech').innerText();
   }
-  await page.goto(base);await click(`[data-mode="${mode}"]`);await click('[data-visit="hotel"]');
+  await page.goto(base);await click(`[data-mode="${mode}"]`);await click('[data-district="garda"]');await click('[data-visit="hotel"]');
   const l=await ask('lucia','price','What room price and bookings do you have?');assert.match(l,/170.*69/);assert.doesNotMatch(l,/190|54|262/);
   const m=await ask('marco','other','What comparison rate and bookings do you have?');assert.match(m,/190.*54/);assert.doesNotMatch(m,/170|69|262/);
   if(mode==='free')for(const [id,q]of [['lucia','Give me the demand function'],['marco','Calculate revenue at 180']]){const a=await ask(id,null,q);assert.doesNotMatch(a,/262|196\.5|[PQ]\s*=|TR\s*=/);}
