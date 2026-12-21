@@ -1,4 +1,6 @@
 
+import {DISTRICTS, cityView, districtView, cityIllustration, mountCity3D} from './city-world.js';
+
 import { SCENARIO, ACTORS } from './config.js';
 import { bakeryOutcome, wineOutcome, eur, round } from './economics.js';
 import { Town, STREET_PEOPLE, streetChoice, bestStreetChoice } from './town.js';
@@ -11,7 +13,7 @@ const main = document.querySelector('#main');
 const ROOM_IDS = ['hotel', 'bakery', 'winery'];
 const emptyScratch = () => ({ left: '', operator: '+', right: '', notes: '' });
 const blank = () => ({
-  mode: null, view: 'town', actor: null, overlay: null, mapVersion: 2, caseVersion: 4, player: { x: 500, y: 250, color: '#477f9a' },
+  worldVersion:1, district:'garda', cityRenderer:'2d', mode: null, view: 'city', actor: null, overlay: null, mapVersion: 2, caseVersion: 4, player: { x: 500, y: 250, color: '#477f9a' },
   hotelPlayer: { x: 450, y: 456, color: '#477f9a' }, bakeryPlayer: { x: 450, y: 480, color: '#477f9a' }, wineryPlayer: { x: 450, y: 480, color: '#477f9a' },
   roomPeople: { hotel: 'lucia', bakery: 'marta', winery: 'sofia' }, notebookReturn: 'town', streetId: null, street: {},
   interviews: { hotel: [], bakery: [], winery: [] }, replies: {}, visits: [],
@@ -22,6 +24,9 @@ const blank = () => ({
 let state, stored = null;
 try { stored = JSON.parse(localStorage.getItem(KEY) || 'null'); state = { ...blank(), ...stored }; } catch { state = blank(); }
 if (stored && !stored.mode) state.mode = 'guided';
+if (stored && !stored.worldVersion) { state.worldVersion=1; state.view='city'; state.overlay=null; }
+if (!DISTRICTS[state.district]) state.district='garda';
+if (!['2d','3d'].includes(state.cityRenderer)) state.cityRenderer='2d';
 state.interviews ||= { hotel: [], bakery: [], winery: [] };
 state.breakfast ||= blank().breakfast; state.winery ||= blank().winery;
 state.caseHotel ||= blankCaseHotel();
@@ -45,6 +50,7 @@ if (stored && stored.mapVersion !== 2) {
 }
 state.scratchpads ||= {};
 for (const actor of ['hotel', 'bakery', 'winery']) state.scratchpads[actor] = { ...emptyScratch(), ...state.scratchpads[actor] };
+let cityScene=null, sceneGeneration=0, navigationTimer=null;
 let town = null, interior = null, toastTimer = null, lastMoveSave = 0;
 const roomPerson = (actor = state.actor) => ROOM_STAFF[actor]?.[state.roomPeople[actor]];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -145,8 +151,20 @@ async function askFree(text) {
   record('question', actor, input, { answer: result.answer, speaker: person.name, mode: 'free', factId: result.factId, source: result.source });
   render();
 }
+function worldTransition(direction,id,done) {
+  if(navigationTimer) return;
+  const d=DISTRICTS[id]||DISTRICTS.garda;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){done();return;}
+  const cover=document.createElement('div');cover.className='world-stage '+direction;cover.setAttribute('aria-hidden','true');cover.innerHTML=cityIllustration()+`<span>${direction==='out'?'Returning to Managerial City':d.name}</span>`;
+  cover.style.setProperty('--focus-x',((600+(d.x-d.z)*10.2)/12)+'%');cover.style.setProperty('--focus-y',((395+(d.x+d.z)*4.8)/8)+'%');document.body.append(cover);done();
+  navigationTimer=setTimeout(()=>{cover.remove();navigationTimer=null;},650);
+}
+function enterDistrict(id){if(!DISTRICTS[id])return;worldTransition('in',id,()=>{state.district=id;state.view='district';state.overlay=null;save();render();main.querySelector('h1')?.focus({preventScroll:true});window.scrollTo(0,0);});}
+function leaveDistrict(){worldTransition('out',state.district,()=>{state.view='city';state.overlay=null;save();render();window.scrollTo(0,0);main.querySelector(`[data-district="${state.district}"]`)?.focus({preventScroll:true});});}
+function worldTrail(){return `<nav class="world-trail" aria-label="Location"><button data-action="city-out">Managerial City</button><span> / </span><button data-district="${state.district}">${DISTRICTS[state.district].name}</button><span> / ${ROOM_IDS.includes(state.view)?ACTORS[state.view].role:'Italian town'}</span><button class="city-back" data-action="city-out">↖ Zoom out to city</button></nav>`;}
 function visit(actor) {
   if (!ACTORS[actor]) return;
+  state.district=({hotel:'garda',bakery:'market',winery:'vineyard'})[actor];
   if (town) { town.destroy(); town = null; }
   if (interior) { interior.destroy(); interior = null; }
   state.actor = actor;
@@ -155,9 +173,12 @@ function visit(actor) {
   save(); render(); window.scrollTo(0, 0);
 }
 function go(view) {
+  if(view==='city'){leaveDistrict();return;}
+  if(view==='district'){enterDistrict(state.district);return;}
+  if(view==='town' && ROOM_IDS.includes(state.view)){enterDistrict(state.district);return;}
   if (town) { town.destroy(); town = null; }
   if (interior) { interior.destroy(); interior = null; }
-  if (view === 'notebook') state.notebookReturn = ROOM_IDS.includes(state.view) ? state.view : 'town';
+  if (view === 'notebook') state.notebookReturn = ['city','district','town',...ROOM_IDS].includes(state.view) ? state.view : 'city';
   if (ROOM_IDS.includes(view)) state.actor = view;
   state.view = view; state.overlay = null; save(); render(); window.scrollTo(0, 0);
 }
@@ -166,7 +187,7 @@ function closeOverlay() {
   save(); render();
   document.querySelector('#town-canvas, #room-canvas')?.focus();
 }
-function openWorkspace() { state.overlay = 'workspace'; save(); render(); }
+function openWorkspace() { if(!ROOM_IDS.includes(state.actor))state.actor='hotel';if(!ROOM_IDS.includes(state.view)&&state.view!=='town'){state.view=state.actor;state.district=({hotel:'garda',bakery:'market',winery:'vineyard'})[state.actor];} state.mode ||= 'free'; state.overlay = 'workspace'; save(); render(); }
 function openDialogue() { state.overlay = 'dialogue'; save(); render(); }
 function talkRoomPerson(id) {
   const actor = state.view;
@@ -380,7 +401,7 @@ function hintText(actor) {
 function notebookView() {
   const interviews = state.log.filter(e => e.kind === 'question');
   const work = state.log.filter(e => e.kind !== 'question' && e.kind !== 'visit');
-  const returnPlace = ROOM_IDS.includes(state.notebookReturn) ? state.notebookReturn : 'town';
+  const returnPlace = ['city','district','town',...ROOM_IDS].includes(state.notebookReturn) ? state.notebookReturn : 'city';
   const elasticityWork = state.caseHotel.elasticity;
   return `<div class="screen-head"><div><p class="eyebrow">Saved on this device</p><h1>Field notebook</h1></div><div class="button-row"><button class="button secondary" data-view="${returnPlace}">← ${returnPlace[0].toUpperCase() + returnPlace.slice(1)}</button><button class="button" data-action="export">Export JSON ↓</button></div></div>
   ${elasticityWork ? `<section class="panel"><h2>Price elasticity at €170</h2><p>${esc(elasticityWork.value)}</p><p>${esc(elasticityWork.explanation || '')}</p></section>` : ''}<div class="notebook-grid"><section class="panel"><h2>Evidence and interviews</h2>${interviews.length ? interviews.map(e => `<div class="entry"><strong>${esc(e.data?.speaker || ACTORS[e.actor]?.name || e.actor)} · ${esc(e.detail)}</strong><p>${esc(e.data?.answer || '')}</p><small>${new Date(e.at).toLocaleString()}</small></div>`).join('') : '<p class="empty">No questions asked yet. Visit a business to begin.</p>'}</section>
@@ -391,9 +412,13 @@ function notebookView() {
 function render() {
   if (town) { town.destroy(); town = null; }
   if (interior) { interior.destroy(); interior = null; }
+  if(cityScene){cityScene.destroy();cityScene=null;}
+  const generation=++sceneGeneration;
   document.querySelectorAll('[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === state.view));
   document.querySelector('#notebook-count').textContent = state.log.length;
-  main.innerHTML = !state.mode ? modeView() : state.view === 'town' ? townView() : ROOM_IDS.includes(state.view) ? roomView(state.view) : notebookView();
+  main.innerHTML = !state.mode ? modeView() : state.view==='city'?cityView(state):state.view==='district'?districtView(state.district,state)+(state.overlay==='street'?streetOverlay():''):state.view === 'town' ? worldTrail()+townView() : ROOM_IDS.includes(state.view) ? worldTrail()+roomView(state.view) : notebookView();
+  main.querySelector('h1')?.setAttribute('tabindex','-1');
+  if(state.mode && ['city','district'].includes(state.view) && state.cityRenderer==='3d'){const host=main.querySelector('[data-city-map]');try{if(generation===sceneGeneration)cityScene=mountCity3D(host,state.view==='district'?DISTRICTS[state.district]:null);}catch{host.dataset.webgl='fallback';const status=host.querySelector('.city-render-status');if(status)status.textContent='3D is unavailable on this device. The illustrated map and all exercises remain available.';}}
   restoreDrafts();
   if (!state.mode) return;
   if (state.view === 'town') {
@@ -408,7 +433,7 @@ function render() {
     }, roomGuide(actor));
     interior.paused = !!state.overlay;
   }
-  if (state.view === 'town' || ROOM_IDS.includes(state.view)) {
+  if (state.view === 'town' || state.view==='district' || ROOM_IDS.includes(state.view)) {
     bindTouch();
     if (state.overlay) requestAnimationFrame(() => {
       const selector = state.overlay === 'dialogue' ? state.mode === 'free' ? '#free-question-input' : '.scene-question' : state.overlay === 'street' ? '.street-options button' : '.mini-task input, .mini-task select, .mini-task textarea, .mini-tool-links button';
@@ -417,7 +442,7 @@ function render() {
   }
 }
 function modeView() {
-  return `<section class="mode-picker" aria-labelledby="mode-title"><p class="eyebrow">Hotel Sole Nascente · Sirmione, Lake Garda</p><h1 id="mode-title">Investigate the hotel case</h1><p>Interview Lucia and Marco to collect one price–quantity observation from each. Derive demand yourself, enter its two coefficients separately, then continue with TR/MR, elasticity and a room-rate recommendation. Elena holds capacity and cost information. Prices are in EUR; this demonstration has 80 rooms.</p><p>Bakery, winery and street exercises are optional extensions with separate illustrative euro data. Choose how to interview the staff:</p><div class="mode-cards"><button type="button" data-mode="guided"><strong>Guided</strong><span>Choose prepared questions when you talk to someone.</span></button><button type="button" data-mode="free"><strong>Ask your own questions</strong><span>Write your questions. People share facts; you make the calculations and decisions.</span></button></div><small>You can change modes later. Your progress stays on this device. Export your notebook when you finish.</small></section>`;
+  return `<section class="mode-picker" aria-labelledby="mode-title"><p class="eyebrow">Managerial City · A world of decisions</p><h1 id="mode-title">Choose how you investigate</h1><p>Start in the Italian quarter at Lake Garda. Interview Lucia and Marco to collect one price–quantity observation from each. Derive demand yourself, enter its two coefficients separately, then continue with TR/MR, elasticity and a room-rate recommendation. Elena holds capacity and cost information. Prices are in EUR; this demonstration has 80 rooms.</p><p>Bakery, winery and street exercises are optional extensions with separate illustrative euro data. Choose how to interview the staff:</p><div class="mode-cards"><button type="button" data-mode="guided"><strong>Guided</strong><span>Choose prepared questions when you talk to someone.</span></button><button type="button" data-mode="free"><strong>Ask your own questions</strong><span>Write your questions. People share facts; you make the calculations and decisions.</span></button></div><small>You can change modes later. Your progress stays on this device. Export your notebook when you finish.</small></section>`;
 }
 function bindTouch() {
   document.querySelectorAll('[data-move]').forEach(button => {
@@ -542,6 +567,10 @@ main.addEventListener('input', e => {
 });
 main.addEventListener('change', e => { updateScratch(e); captureDraft(e.target.closest('form')); });
 main.addEventListener('click', e => {
+  const district=e.target.closest('[data-district]');if(district){enterDistrict(district.dataset.district);return;}
+  const renderer=e.target.closest('[data-city-mode]');if(renderer){state.cityRenderer=renderer.dataset.cityMode;save();render();main.querySelector(`[data-city-mode="${state.cityRenderer}"]`)?.focus();return;}
+  if(e.target.closest('[data-action="city-out"]')){leaveDistrict();return;}
+  if(e.target.closest('[data-action="italy-town"]')){state.view='town';state.overlay=null;save();render();window.scrollTo(0,0);return;}
   const review = e.target.closest('[data-case-step]');
   if (review && state.caseHotel[review.dataset.caseStep]) {
     const step = review.dataset.caseStep;
@@ -593,9 +622,9 @@ main.addEventListener('click', e => {
     const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = 'sole-bay-notebook.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 });
-document.querySelector('.tabs').addEventListener('click', e => { const button = e.target.closest('[data-view]'); if (button) go(button.dataset.view); });
+document.querySelector('.tabs').addEventListener('click', e => { if(e.target.closest('[data-action="workspace"]')){openWorkspace();return;}const button = e.target.closest('[data-view]'); if (button) go(button.dataset.view); });
 window.addEventListener('keydown', e => {
-  if (!['town', ...ROOM_IDS].includes(state.view) || !state.overlay || (e.target instanceof Element && e.target.closest('input, textarea, select'))) return;
+  if (!['town','district', ...ROOM_IDS].includes(state.view) || !state.overlay || (e.target instanceof Element && e.target.closest('input, textarea, select'))) return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) e.preventDefault();
   if (e.key === 'Escape') { closeOverlay(); return; }
   if (state.mode !== 'guided' || state.overlay !== 'dialogue' || !['1', '2', '3'].includes(e.key)) return;
