@@ -5,7 +5,8 @@ const integer=(env,name,fallback,min,max)=>{
   return value;
 };
 export function runtimeConfig(env=process.env) {
-  const mode=env.ACTOR_API_MODE || 'offline';
+  // Adding OPENAI_API_KEY is enough to switch the AI on; an explicit ACTOR_API_MODE=offline still switches it off.
+  const mode=env.ACTOR_API_MODE || (String(env.OPENAI_API_KEY||'').trim() ? 'live' : 'offline');
   if (!['offline','live'].includes(mode)) throw new Error('ACTOR_API_MODE must be offline or live.');
   return {mode,model:env.OPENAI_MODEL||'gpt-5-mini',
     timeoutMs:integer(env,'ACTOR_TIMEOUT_MS',15000,100,30000),
@@ -16,7 +17,8 @@ export function runtimeConfig(env=process.env) {
     concurrency:integer(env,'ACTOR_MAX_CONCURRENT_CALLS',4,1,20),
     repairAttempts:integer(env,'ACTOR_REPAIR_ATTEMPTS',1,0,2),
     authPauseMs:integer(env,'ACTOR_AUTH_PAUSE_MS',300000,0,3600000),
-    trustProxy:env.ACTOR_TRUST_PROXY==='1'};
+    // Render sets RENDER=true, where students share a proxy address, so no manual setting is needed there.
+    trustProxy:env.ACTOR_TRUST_PROXY ? env.ACTOR_TRUST_PROXY==='1' : env.RENDER==='true'};
 }
 
 // A process-local hard cap on paid call attempts; failures also consume an attempt.

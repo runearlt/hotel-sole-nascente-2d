@@ -28,6 +28,8 @@ An existing `OPENAI_API_KEY` can remain secret on the Node service; offline mode
 
 ## Activate after funding is available
 
+Short version: paste the key into `OPENAI_API_KEY` in this service's Environment screen and save. `ACTOR_API_MODE` is already `live` in `render.yaml`; if it is unset, a key switches the AI on. Only an explicit `offline` needs changing.
+
 1. Check that the intended API project has credits and access to the configured model. Enter or verify `OPENAI_API_KEY` directly in this Node service's Render Environment screen.
 2. Change only `ACTOR_API_MODE` from `offline` to `live`; keep the conservative usage settings initially. Save and redeploy. `/api/status` should now show `mode: live` and `apiConfigured: true`; this is still configuration evidence, not a successful provider test.
 3. From the release folder with Node installed, explicitly authorize the small live test:

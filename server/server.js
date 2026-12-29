@@ -16,7 +16,7 @@ const json = (res, status, data) => { res.writeHead(status, { 'Content-Type': 'a
 
 export async function converse(body, options={}) {
   const config=options.config||defaults,mode=options.mode||config.mode;
-  const key=Object.hasOwn(options,'key')?options.key:process.env.OPENAI_API_KEY;
+  const key=String((Object.hasOwn(options,'key')?options.key:process.env.OPENAI_API_KEY)||'').trim();
   const model=options.model||config.model,fetcher=options.fetcher||fetch;
   const prepared = prepareActorRequest(body,{history:options.history||[]});
   if (prepared.immediate) return {...prepared.immediate,source:'boundary',reason:'student_work_rule'};
@@ -24,7 +24,7 @@ export async function converse(body, options={}) {
   if (mode==='offline') return backup('offline_mode');
   if (!['live','mock'].includes(mode)) throw new Error('Invalid actor runtime mode.');
   if (mode==='mock' && typeof options.fetcher!=='function') throw new Error('Mock mode requires an injected test transport.');
-  if (mode==='live' && !String(key||'').trim()) return backup('missing_api_key');
+  if (mode==='live' && !key) return backup('missing_api_key');
   const health=options.health||defaultHealth;
   const paused=mode==='live' && health.paused();
   if (paused) return backup(paused,{paused:true});
