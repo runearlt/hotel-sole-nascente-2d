@@ -1,6 +1,21 @@
 services:
   - type: web
-    runtime: static
-    name: hotel-sole-nascente-2d-game
-    buildCommand: "true"
-    staticPublishPath: ./public
+    runtime: node
+    name: hotel-sole-nascente-2d-case-conversations
+    branch: seated-2d-experience
+    plan: free
+    buildCommand: "npm ci --omit=dev"
+    startCommand: "npm start"
+    envVars:
+      # Matches the live service. With no valid key the server falls back to pre-written replies.
+      - key: ACTOR_API_MODE
+        value: live
+      - key: OPENAI_MODEL
+        value: gpt-6.1-terra
+      - key: ACTOR_MAX_CALLS_PER_DAY
+        value: "400"
+      - key: ACTOR_TRUST_PROXY
+        value: "1"
+      # Secrets: set the value in the Render dashboard only. Add future API keys the same way.
+      - key: OPENAI_API_KEY
+        sync: false

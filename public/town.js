@@ -1,33 +1,62 @@
+import { fitSceneViewport, drawScenePerson, sceneCaption } from './scene-viewport.js';
 const WIDTH = 900, HEIGHT = 540, TILE = 20;
 const BUILDINGS = [
-  { id: 'farm', x: 68, y: 62, w: 176, h: 110, label: 'OLIVETO', tone: '#e0d7ae', roof: '#966a51', future: true },
-  { id: 'hotel', x: 327, y: 62, w: 247, h: 158, label: 'HOTEL SOLE NASCENTE', topic: 'PRICING · DEMAND · ELASTICITY · TR / MR', tone: '#f0d5a8', roof: '#b65c4d' },
-  { id: 'cafe', x: 648, y: 71, w: 181, h: 105, label: 'CAFFÈ DEL PORTO', tone: '#efc9ac', roof: '#a76752', future: true },
-  { id: 'bakery', x: 73, y: 306, w: 180, h: 120, label: 'MARTA’S BAKERY', topic: 'PRODUCTION · MARGINAL PRODUCT', tone: '#f2c894', roof: '#b87a4b' },
-  { id: 'winery', x: 638, y: 305, w: 190, h: 121, label: 'SOLE VINEYARD', topic: 'WINE SUPPLY · PURCHASING', tone: '#e6c7c5', roof: '#805e75' }
+  { id: 'hotel', x: 72, y: 42, w: 376, h: 195, label: 'HOTEL SOLE NASCENTE', topic: 'PRICING · DEMAND · ELASTICITY · TR / MR', tone: '#f0d5a8', roof: '#b65c4d' },
+  { id: 'bakery', x: 55, y: 305, w: 225, h: 142, label: 'MARTA’S BAKERY', topic: 'PRODUCTION · MARGINAL PRODUCT', tone: '#f2c894', roof: '#b87a4b' },
+  { id: 'winery', x: 678, y: 38, w: 211, h: 130, label: 'SOLE VINEYARD', topic: 'WINE SUPPLY · PURCHASING', tone: '#e6c7c5', roof: '#805e75' }
 ];
 const PEOPLE = [
-  { id: 'hotel', x: 450, y: 252, name: 'LUCIA', shirt: '#36596b' },
-  { id: 'bakery', x: 276, y: 448, name: 'MARTA', shirt: '#cf874b' },
-  { id: 'winery', x: 612, y: 448, name: 'SOFIA', shirt: '#765775' }
+  { id: 'hotel', x: 250, y: 265, name: 'LUCIA', shirt: '#36596b' },
+  { id: 'bakery', x: 212, y: 471, name: 'MARTA', shirt: '#cf874b' },
+  { id: 'winery', x: 776, y: 212, name: 'SOFIA', shirt: '#765775' }
 ];
+export const STREET_PEOPLE = [
+  {
+    id: 'ana', name: 'ANA', role: 'Visitor', shirt: '#397fa2', from: [525, 263], to: [605, 263], period: 4.8,
+    budget: 10, goods: [{ name: 'gelato', price: 4, marginalUtility: [10, 5] }, { name: 'espresso', price: 3, marginalUtility: [7, 4, 1] }],
+    question: 'Ana has €10 for an afternoon treat. Which affordable bundle gives her the most total utility?',
+    options: [{ id: 'balanced', amounts: [1, 2] }, { id: 'gelato', amounts: [2, 0] }, { id: 'coffee', amounts: [0, 3] }]
+  },
+  {
+    id: 'enzo', name: 'ENZO', role: 'Local guide', shirt: '#b76b56', from: [610, 465], to: [730, 465], period: 5.8,
+    budget: 9, goods: [{ name: 'focaccia', price: 5, marginalUtility: [13] }, { name: 'lemonade', price: 2, marginalUtility: [7, 4, 2, 1] }],
+    question: 'Enzo has €9 for lunch. Which affordable bundle gives him the most total utility?',
+    options: [{ id: 'balanced', amounts: [1, 2] }, { id: 'snack', amounts: [1, 1] }, { id: 'drinks', amounts: [0, 4] }]
+  }
+];
+
+export function streetChoice(person, amounts) {
+  const cost = person.goods.reduce((sum, good, i) => sum + good.price * amounts[i], 0);
+  const utility = person.goods.reduce((sum, good, i) => sum + good.marginalUtility.slice(0, amounts[i]).reduce((a, b) => a + b, 0), 0);
+  return { cost, utility, affordable: cost <= person.budget };
+}
+
+export function bestStreetChoice(person) {
+  const [first, second] = person.goods;
+  const possibilities = [];
+  for (let a = 0; a <= first.marginalUtility.length; a++) for (let b = 0; b <= second.marginalUtility.length; b++) {
+    const amounts = [a, b], result = streetChoice(person, amounts);
+    if (result.affordable) possibilities.push({ amounts, ...result });
+  }
+  return possibilities.reduce((best, current) => current.utility > best.utility ? current : best);
+}
 const ART_HITBOXES = [
-  { id: 'farm', x: 0, y: 54, w: 240, h: 190, future: true, label: 'OLIVETO' },
-  { id: 'hotel', x: 238, y: 0, w: 425, h: 222 },
-  { id: 'cafe', x: 742, y: 72, w: 158, h: 182, future: true, label: 'CAFFÈ DEL PORTO' },
-  { id: 'bakery', x: 0, y: 288, w: 313, h: 198 },
-  { id: 'winery', x: 576, y: 298, w: 324, h: 185 }
+  { id: 'hotel', x: 60, y: 32, w: 405, h: 215 },
+  { id: 'bakery', x: 48, y: 298, w: 244, h: 165 },
+  { id: 'winery', x: 666, y: 28, w: 230, h: 160 }
 ];
 const TREES = [[27, 214], [271, 207], [615, 214], [864, 217], [29, 390], [866, 390], [333, 330], [565, 330], [55, 463], [850, 465], [362, 440], [536, 440]];
 
 export class Town {
-  constructor(canvas, player, onVisit, onMove, onLocked) {
+  constructor(canvas, player, onVisit, onMove, onLocked, onStreet) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.player = player;
     this.onVisit = onVisit;
     this.onMove = onMove;
     this.onLocked = onLocked;
+    this.onStreet = onStreet;
+    this.elapsed = 0;
     this.keys = new Set();
     this.path = [];
     this.paused = false;
@@ -36,11 +65,7 @@ export class Town {
     this.frameCount = 0;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.background = new Image();
-    this.background.src = 'assets/italian-coast-map.png';
-    this.pixelMap = document.createElement('canvas');
-    this.pixelMap.width = 300;
-    this.pixelMap.height = 180;
-    this.pixelReady = false;
+    this.background.src = 'assets/italian-coast-map-v2.webp';
     this.keyDown = e => {
       if (this.paused) return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
@@ -68,8 +93,14 @@ export class Town {
     this.canvas.removeEventListener('pointerdown', this.click);
   }
   setControl(key, down) { if (down && !this.paused) this.keys.add(key); else if (!down) { this.keys.delete(key); this.onMove(this.player, true); } }
-  nearest() { return PEOPLE.find(p => Math.hypot(this.player.x - p.x, this.player.y - p.y) < 54); }
-  interact() { if (this.paused) return; const person = this.nearest(); if (person) this.onVisit(person.id); }
+  streetPositions() {
+    return STREET_PEOPLE.map(person => {
+      const t = this.reduced ? .5 : (1 + Math.sin(this.elapsed * Math.PI * 2 / person.period)) / 2;
+      return { ...person, x: person.from[0] + (person.to[0] - person.from[0]) * t, y: person.from[1] + (person.to[1] - person.from[1]) * t, street: true };
+    });
+  }
+  nearest() { return [...PEOPLE, ...this.streetPositions()].find(p => Math.hypot(this.player.x - p.x, this.player.y - p.y) < 54); }
+  interact() { if (this.paused) return; const person = this.nearest(); if (person) { if (person.street) this.onStreet(person.id); else this.onVisit(person.id); } }
   pointer(e) {
     if (this.paused) return;
     const rect = this.canvas.getBoundingClientRect();
@@ -79,6 +110,8 @@ export class Town {
     const offsetY = cover ? (rect.height - HEIGHT * scale) / 2 : 0;
     const x = (e.clientX - rect.left - offsetX) / scale;
     const y = (e.clientY - rect.top - offsetY) / scale;
+    const street = this.streetPositions().find(p => Math.hypot(x - p.x, y - p.y) < 42);
+    if (street) { this.onStreet(street.id); return; }
     const person = PEOPLE.find(p => Math.hypot(x - p.x, y - p.y) < 38);
     if (person) { this.onVisit(person.id); return; }
     const hitboxes = this.background.complete && this.background.naturalWidth ? ART_HITBOXES : BUILDINGS;
@@ -116,6 +149,7 @@ export class Town {
     if (!this.running) return;
     const dt = Math.min((time - this.last) / 1000, .04); this.last = time;
     if (this.paused) { this.draw(); this.raf = requestAnimationFrame(this.loop); return; }
+    this.elapsed += dt;
     const left = this.keys.has('a') || this.keys.has('arrowleft');
     const right = this.keys.has('d') || this.keys.has('arrowright');
     const up = this.keys.has('w') || this.keys.has('arrowup');
@@ -137,33 +171,26 @@ export class Town {
     this.raf = requestAnimationFrame(this.loop);
   }
   draw() {
-    const c = this.ctx; c.imageSmoothingEnabled = false;
+    fitSceneViewport(this.canvas, this.player, WIDTH, HEIGHT);
+    const c = this.ctx;
+    c.setTransform(this.canvas.width / WIDTH, 0, 0, this.canvas.height / HEIGHT, 0, 0);
+    c.imageSmoothingEnabled = true;
     const rect = (x, y, w, h, color) => { c.fillStyle = color; c.fillRect(Math.round(x), Math.round(y), w, h); };
     const label = (text, x, y, size = 12, color = '#244750') => { c.fillStyle = color; c.textAlign = 'center'; c.font = `bold ${size}px monospace`; c.fillText(text, x, y); };
     if (this.background.complete && this.background.naturalWidth) {
-      if (!this.pixelReady) {
-        const sourceHeight = this.background.naturalWidth * HEIGHT / WIDTH;
-        const sourceY = (this.background.naturalHeight - sourceHeight) / 2;
-        const pixels = this.pixelMap.getContext('2d');
-        pixels.imageSmoothingEnabled = false;
-        pixels.drawImage(this.background, 0, sourceY, this.background.naturalWidth, sourceHeight, 0, 0, 300, 180);
-        this.pixelReady = true;
-      }
-      c.drawImage(this.pixelMap, 0, 0, WIDTH, HEIGHT);
-      for (const [text, topic, x, y, tone] of [
-        ['HOTEL SOLE NASCENTE', 'PRICING · DEMAND · ELASTICITY · TR / MR', 450, 154, '#24464e'],
-        ['MARTA’S BAKERY', 'PRODUCTION · MARGINAL PRODUCT', 155, 378, '#744934'],
-        ['SOLE VINEYARD', 'WINE SUPPLY · PURCHASING', 728, 380, '#58445f']
+      c.drawImage(this.background, 0, 0, WIDTH, HEIGHT);
+      for (const [name, detail, x, y] of [
+        ['Hotel Sole Nascente', 'Main hotel case', 250, 168],
+        ['Marta’s Bakery', 'Optional extension', 167, 297],
+        ['Sole Vineyard', 'Optional extension', 780, 118]
       ]) {
-        const width = Math.max(text.length * 7 + 18, topic.length * 6 + 18);
-        rect(x - width / 2, y - 15, width, 35, tone);
-        label(text, x, y, 11, '#fff3d4');
-        label(topic, x, y + 14, 9, '#f3dbac');
+        sceneCaption(c, x, y, name);
       }
       for (const p of PEOPLE) this.person(c, p.x, p.y, p.shirt, p.name, false, p.id);
+      for (const p of this.streetPositions()) this.person(c, p.x, p.y, p.shirt, p.name, false, 'street');
       this.person(c, this.player.x, this.player.y, this.player.color, 'YOU', true);
       const nearby = this.nearest();
-      if (nearby) { rect(nearby.x - 28, nearby.y - 68, 56, 20, '#214750'); label('E · TALK', nearby.x, nearby.y - 54, 10, '#fff4d0'); }
+      if (nearby) sceneCaption(c, nearby.x, nearby.y + 22, 'E · Speak with '+nearby.name[0]+nearby.name.slice(1).toLowerCase(), true);
       return;
     }
     rect(0, 0, WIDTH, HEIGHT, '#acc393');
@@ -197,9 +224,10 @@ export class Town {
     for (const [x, y] of TREES) this.tree(c, x, y);
     for (const b of BUILDINGS) this.building(c, b);
     for (const p of PEOPLE) this.person(c, p.x, p.y, p.shirt, p.name, false, p.id);
+    for (const p of this.streetPositions()) this.person(c, p.x, p.y, p.shirt, p.name, false, 'street');
     this.person(c, this.player.x, this.player.y, this.player.color, 'YOU', true);
     const nearby = this.nearest();
-    if (nearby) { rect(nearby.x - 28, nearby.y - 68, 56, 20, '#214750'); label('E · TALK', nearby.x, nearby.y - 54, 10, '#fff4d0'); }
+    if (nearby) sceneCaption(c, nearby.x, nearby.y + 22, 'E · Speak with '+nearby.name[0]+nearby.name.slice(1).toLowerCase(), true);
     label('RIVIERA DEL SOLE', 450, 530, 12, '#55786c');
   }
   tree(c, x, y) {
@@ -254,33 +282,9 @@ export class Town {
     if (b.future) { c.fillStyle = '#193d42db'; c.fillRect(b.x + b.w - 55, b.y + b.h - 27, 48, 17); c.fillStyle = '#fff'; c.font = 'bold 9px monospace'; c.fillText('LATER', b.x + b.w - 31, b.y + b.h - 15); }
   }
   person(c, x, y, shirt, name, player, look = '') {
-    x = Math.round(x); y = Math.round(y);
-    const step = !this.reduced && this.frameCount % 28 < 14 ? 2 : 0;
-    c.fillStyle = '#243f3d66'; c.fillRect(x - 12, y + 13, 25, 5);
-    c.fillStyle = '#263b42'; c.fillRect(x - 8, y + 5, 6, 11 + step); c.fillRect(x + 2, y + 5 + step, 6, 11 - step);
-    c.fillRect(x - 9, y + 14 + step, 8, 4); c.fillRect(x + 2, y + 14 - step, 8, 4);
-    c.fillStyle = '#283a3d'; c.fillRect(x - 11, y - 14, 22, 22);
-    c.fillStyle = shirt; c.fillRect(x - 9, y - 12, 18, 18);
-    c.fillStyle = '#24404a'; c.fillRect(x - 12, y - 10, 3, 14); c.fillRect(x + 9, y - 10, 3, 14);
-    c.fillStyle = '#f0c799'; c.fillRect(x - 8, y - 29, 16, 16); c.fillRect(x - 11, y - 8, 3, 8); c.fillRect(x + 8, y - 8, 3, 8);
-    c.fillStyle = player ? '#393b43' : '#503f3e'; c.fillRect(x - 10, y - 34, 20, 8); c.fillRect(x - 10, y - 28, 3, 10); c.fillRect(x + 7, y - 28, 3, 10);
-    c.fillStyle = '#253a43'; c.fillRect(x - 4, y - 23, 2, 2); c.fillRect(x + 3, y - 23, 2, 2);
-    c.fillStyle = '#a66b55'; c.fillRect(x - 1, y - 17, 3, 2);
-    if (look === 'hotel') {
-      c.fillStyle = '#f1e8d4'; c.fillRect(x - 2, y - 12, 4, 15);
-      c.fillStyle = '#d7b66f'; c.fillRect(x + 5, y - 8, 3, 3);
-      c.fillStyle = '#292b34'; c.fillRect(x + 7, y - 34, 8, 9);
-    } else if (look === 'bakery') {
-      c.fillStyle = '#bd5547'; c.fillRect(x - 11, y - 35, 22, 6); c.fillRect(x + 9, y - 31, 5, 12);
-      c.fillStyle = '#f3ebd7'; c.fillRect(x - 6, y - 9, 12, 15);
-      c.fillStyle = '#cdab7d'; c.fillRect(x - 3, y - 3, 6, 2);
-    } else if (look === 'winery') {
-      c.fillStyle = '#413b46'; c.fillRect(x - 11, y - 27, 4, 15); c.fillRect(x + 7, y - 27, 4, 15);
-      c.fillStyle = '#d3af65'; c.fillRect(x - 14, y - 35, 28, 5); c.fillRect(x - 8, y - 42, 16, 8);
-      c.fillStyle = '#718b61'; c.fillRect(x - 8, y - 35, 16, 2); c.fillRect(x - 5, y - 10, 10, 3);
-    }
-    c.fillStyle = '#24464f'; c.fillRect(x - 17, y - 52, Math.max(34, name.length * 8 + 10), 15);
-    c.textAlign = 'center'; c.fillStyle = '#fff3d4'; c.font = 'bold 10px monospace'; c.fillText(name, x, y - 41);
-    if (!player) { c.fillStyle = '#ffce65'; c.fillRect(x - 7, y - 70, 14, 14); c.fillStyle = '#36505a'; c.fillText('!', x, y - 59); }
+    const moving = !this.reduced && (player ? this.keys.size > 0 || this.path.length > 0 : look === 'street');
+    const outfits = {hotel:'#465b62',bakery:'#7f7463',winery:'#666b5d',street:'#63747a'};
+    drawScenePerson(c,x,y,player?'#3f5660':outfits[look]||shirt,look,moving,this.frameCount);
+    sceneCaption(c,x,y-37,player?'You':name[0]+name.slice(1).toLowerCase(),player);
   }
 }

@@ -1,28 +1,91 @@
+
+import {townScene,meetingScene,MEETINGS,restoreInterviewHistory} from './seated-scenes.js';
 import { SCENARIO, ACTORS } from './config.js';
-import { hotelAtPrice, revenueBestHotel, bakeryOutcome, wineOutcome, eur, round } from './economics.js';
-import { Town } from './town.js';
+import { bakeryOutcome, wineOutcome, eur, round } from './economics.js';
+import { STREET_PEOPLE, streetChoice, bestStreetChoice } from './town.js';
+import { ROOM_STAFF } from './interior.js';
+import { answerFreeQuestion, FREE_AGENTS } from './free-agents.js';
+import { numericInput } from './input-checks.js';
+import { hotelDebrief } from './debrief.js';
+import { blankCaseHotel, caseHotelTask, evaluateCaseHotel, caseHotelComplete, caseHotelStage } from './case-hotel.js';
 
 const KEY = 'sole-bay-simulation-v1';
 const main = document.querySelector('#main');
+const ROOM_IDS = ['hotel', 'bakery', 'winery'];
 const emptyScratch = () => ({ left: '', operator: '+', right: '', notes: '' });
 const blank = () => ({
-  view: 'town', actor: null, overlay: null, player: { x: 450, y: 286, color: '#477f9a' },
+  mode: null, view: 'town', actor: null, overlay: null, mapVersion: 2, caseVersion: 3, extensionVersion: 2, player: { x: 500, y: 250, color: '#477f9a' },
+  hotelPlayer: { x: 450, y: 456, color: '#477f9a' }, bakeryPlayer: { x: 450, y: 480, color: '#477f9a' }, wineryPlayer: { x: 450, y: 480, color: '#477f9a' },
+  roomPeople: { hotel: 'lucia', bakery: 'marta', winery: 'sofia' }, notebookReturn: 'town', streetId: null, street: {},
   interviews: { hotel: [], bakery: [], winery: [] }, replies: {}, visits: [],
-  hotel: { proposals: [], model: null, mr: null, tests: [], revision: null, decision: null, elasticity: null, feedback: '' },
+  caseHotel: blankCaseHotel(),
   breakfast: { runs: [], decision: null, feedback: '' }, scratchpads: { hotel: emptyScratch(), bakery: emptyScratch(), winery: emptyScratch() },
-  winery: { choice: null, reason: '' }, hints: {}, log: []
+  winery: { choice: null, reason: '' }, hints: {}, drafts: {}, log: []
 });
-let state;
-try { state = { ...blank(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { state = blank(); }
+let state, stored = null;
+let entryOpen = true;
+try { stored = JSON.parse(localStorage.getItem(KEY) || 'null'); state = { ...blank(), ...stored }; } catch { state = blank(); }
 state.interviews ||= { hotel: [], bakery: [], winery: [] };
-state.hotel ||= blank().hotel; state.breakfast ||= blank().breakfast; state.winery ||= blank().winery;
+state.breakfast ||= blank().breakfast; state.winery ||= blank().winery;
+state.caseHotel ||= blankCaseHotel();
+state.drafts ||= {};
+if (stored && stored.caseVersion !== 3) {
+  state.archives = [...(state.archives || []), { label: 'Previous hotel exercise', savedAt: new Date().toISOString(), caseHotel: state.caseHotel, interviews: state.interviews.hotel, log: state.log?.filter(row => row.actor === 'hotel') || [] }];
+  state.log = (state.log || []).filter(row => row.actor !== 'hotel');
+  for (const name of Object.keys(state.drafts)) if (name.startsWith('case-hotel-')) delete state.drafts[name];
+  state.interviews.hotel = [];
+  state.replies.hotel = null;
+  state.caseHotel = blankCaseHotel();
+  state.caseVersion = 3;
+}
+if (state.mode) state.mode = 'free';
+if (stored && stored.extensionVersion !== 2) {
+  state.archives = [...(state.archives || []), { label: 'Previous wine exercise', savedAt: new Date().toISOString(), winery: state.winery, interviews: state.interviews.winery, log: state.log?.filter(row => row.actor === 'winery') || [] }];
+  state.winery = blank().winery;
+  state.interviews.winery = [];
+  state.log = (state.log || []).filter(row => row.actor !== 'winery');
+  for (const name of Object.keys(state.drafts)) if (name.startsWith('winery-')) delete state.drafts[name];
+  state.extensionVersion = 2;
+}
 state.hints ||= {}; state.log ||= []; state.player ||= blank().player;
+state.hotelPlayer ||= blank().hotelPlayer;
+state.bakeryPlayer ||= blank().bakeryPlayer; state.wineryPlayer ||= blank().wineryPlayer;
+state.roomPeople = { ...blank().roomPeople, ...state.roomPeople };
+if (stored?.hotelPerson) state.roomPeople.hotel = stored.hotelPerson;
+state.street ||= {};
+if (stored && stored.mapVersion !== 2) {
+  state.player = { ...state.player, x: 500, y: 250 };
+  state.mapVersion = 2;
+}
 state.scratchpads ||= {};
 for (const actor of ['hotel', 'bakery', 'winery']) state.scratchpads[actor] = { ...emptyScratch(), ...state.scratchpads[actor] };
-let town = null, toastTimer = null, lastMoveSave = 0;
+let toastTimer = null, storageUnavailable = false;
+state.questionDrafts ||= {};
+const pendingQuestions = new Map();
+const conversations = restoreInterviewHistory(state.log,ROOM_STAFF); // Rebuild per-person history from saved evidence, including older sessions.
+let conversationId=crypto.randomUUID();
+const roomPerson = (actor = state.actor) => ROOM_STAFF[actor]?.[state.roomPeople[actor]];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const fmt = n => Number.isFinite(n) ? round(n, 2).toString() : '—';
-function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* Storage can be unavailable in private mode. */ } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); storageUnavailable=false; } catch { storageUnavailable=true; } }
+function captureDraft(form) {
+  if (!form?.matches('[data-form]')) return;
+  if(form.dataset.form==='free-question'){state.questionDrafts[state.roomPeople[state.actor]]=form.elements.question.value;save();return;}
+  state.drafts[form.dataset.form] = Object.fromEntries(new FormData(form));
+  save();
+}
+function restoreDrafts() {
+  for (const form of main.querySelectorAll('form[data-form]')) {
+    const draft = state.drafts[form.dataset.form];
+    if (!draft) continue;
+    for (const [name, value] of Object.entries(draft)) {
+      const input = form.elements.namedItem(name);
+      if (input instanceof RadioNodeList) {
+        for (const option of input) option.checked = option.value === value;
+      } else if (input) input.value = value;
+    }
+  }
+}
 function record(kind, actor, detail, data = null) {
   state.log.unshift({ kind, actor, detail, data, at: new Date().toISOString() });
   state.log = state.log.slice(0, 250);
@@ -34,111 +97,173 @@ function toast(message) {
 }
 const asked = (actor, id) => state.interviews[actor]?.includes(id);
 const has = (actor, ids) => ids.every(id => asked(actor, id));
-const Q = {
-  hotel: [
-    ['price', 'What price do you currently charge per room?', () => `Our reference room price is ${eur(SCENARIO.hotel.referencePrice)} per night.`],
-    ['bookings', 'How many rooms do you sell at that price?', () => { const s = hotelAtPrice(SCENARIO.hotel.referencePrice); return `At ${eur(s.price)}, guests request ${fmt(s.requested)} rooms. We sell ${fmt(s.sold)} because demand is below our ${SCENARIO.hotel.rooms}-room capacity.`; }],
-    ['other', 'What happened when you charged a different price?', () => { const s = hotelAtPrice(SCENARIO.hotel.comparisonPrice); return `At ${eur(s.price)}, the model predicts ${fmt(s.requested)} requested rooms, and all ${fmt(s.sold)} could be sold.`; }],
-    ['comparable', 'Were the two dates comparable?', () => `For this demonstration, yes. ${SCENARIO.hotel.conditions} These are model-generated teaching observations, not measured business records.`],
-    ['full', 'What happens if requests exceed the rooms available?', () => `We can sell at most ${SCENARIO.hotel.rooms} rooms. Requested rooms and rooms actually sold are different when capacity binds.`],
-    ['costs', 'Can we calculate the hotel’s profit from this?', () => `${SCENARIO.hotel.costStatus} Room revenue alone cannot identify the profit-maximizing price.`],
-    ['changes', 'What else might change demand?', () => 'A festival, competitor pricing, the season, or booking timing could shift demand. We keep those conditions fixed for this classroom investigation.'],
-    ['supply', 'Does breakfast supply affect the hotel?', () => 'Yes. If the bakery cannot serve every breakfast guest, service quality suffers. The hotel’s breakfast revenue and bread order cost are separate from room revenue.']
-  ],
-  bakery: [
-    ['order', 'What does the hotel need from your bakery?', () => `${SCENARIO.breakfast.guests} guests need one roll each. The hotel earns ${eur(SCENARIO.breakfast.revenuePerBreakfast)} per breakfast served in this simplified breakfast contract.`],
-    ['one', 'What can one baker produce?', () => 'One baker makes 40 rolls in a shift with our single oven.'],
-    ['two', 'What changes with a second baker?', () => 'Two bakers make 60 rolls with the same oven. Compare that with one baker’s output before deciding whether the extra labour helps.'],
-    ['three', 'Would a third baker help?', () => 'Three bakers make 65 rolls. The oven is still the same size, and leftover rolls cannot be sold in this case.'],
-    ['cost', 'How are production costs calculated?', () => 'Labour costs €20 per baker. Ingredients cost €0.60 per roll produced. Work out each plan’s total cost before placing the order.'],
-    ['oven', 'Does the oven change when you hire more bakers?', () => 'No. We still have just one oven, and I sometimes see bakers waiting for it. Compare the extra rolls from each added baker.']
-  ],
-  winery: [
-    ['options', 'Which wines could the hotel buy?', () => `The hotel forecasts ${dinnerBottles()} dinners. House wine costs €8 per bottle. Estate reserve costs €12 per bottle; house wine can cover any remaining dinners.`],
-    ['stock', 'Can the estate supply every dinner?', () => 'No. Our estate reserve is limited to 60 bottles this period. The house wine can cover the rest.'],
-    ['taste', 'What did the tasting tell you?', () => 'In a small tasting panel, the house wine scored 7/10 and the estate reserve 9/10. That is a preference signal, not a measured increase in hotel profit or satisfaction.'],
-    ['investment', 'Should the hotel build its own winery?', () => 'That is a later investment question. We would need an initial cost, expected future cash flows, a discount rate, and risk before calculating NPV. Buying wine now does not answer it.']
-  ]
-};
-function recommended(actor) {
-  const order = actor === 'hotel' ? ['price', 'bookings', 'other', 'comparable', 'full', 'costs', 'changes', 'supply']
-    : actor === 'bakery' ? ['order', 'one', 'two', 'three', 'cost', 'oven']
-    : ['options', 'stock', 'taste', 'investment'];
-  return order.find(id => !asked(actor, id)) || order[0];
-}
-function question(actor, id) {
-  const item = Q[actor].find(row => row[0] === id); if (!item) return;
-  const answer = item[2]();
-  if (!asked(actor, id)) state.interviews[actor].push(id);
-  state.replies[actor] = { id, answer };
-  record('question', actor, item[1], { answer }); render();
+async function askFree(text) {
+  if (state.mode !== 'free' || !ROOM_IDS.includes(state.view)) return;
+  const person = roomPerson();
+  const input = String(text || '').trim().slice(0, 400);
+  if (!input) return;
+  const actor = state.actor, personId = state.roomPeople[actor], requestState = state;
+  if (pendingQuestions.has(personId)) return;
+  delete state.questionDrafts[personId];
+  pendingQuestions.set(personId, { input, requestState });
+  render();
+  const history = (conversations.get(personId) || []).slice(-30);
+  const fallback = () => answerFreeQuestion(personId, input, { nextPeriodGuests: nextPeriodGuests(), history });
+  let result;
+  try {
+    const response = await fetch('/api/actor', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({personId,question:input,conversationId}), signal: AbortSignal.timeout(32000) });
+    if (!response.ok) {
+      const error = new Error('Actor service unavailable');
+      const details = await response.json().catch(() => ({}));
+      error.reason = details.reason || (response.status === 429 ? 'rate_limited' : 'endpoint_unavailable');
+      error.requestId = details.requestId;
+      throw error;
+    }
+    result = await response.json();
+    if (typeof result.answer !== 'string' || result.answer.length > 800) throw new Error('Invalid actor response');
+  } catch (error) { result = { ...fallback(), source: 'fallback', reason: error.reason || (error.name === 'TimeoutError' ? 'api_timeout' : 'endpoint_unavailable'), requestId: error.requestId }; }
+  if (pendingQuestions.get(personId)?.requestState === requestState) pendingQuestions.delete(personId);
+  if (state !== requestState) return;
+  conversations.set(personId, [...history, { question: input, answer: result.answer, source: result.source, reason: result.reason }]);
+  const permitted = new Set(FREE_AGENTS[personId].facts.map(fact => fact.id));
+  for (const id of new Set([result.factId, ...(Array.isArray(result.factIds) ? result.factIds : [])])) if (permitted.has(id) && !asked(actor, id)) state.interviews[actor].push(id);
+  if (state.roomPeople[actor] === personId) state.replies[actor] = { id: result.factId, answer: result.answer };
+  record('question', actor, input, { answer: result.answer, speaker: person.name, personId, mode: 'free', factId: result.factId, source: result.source, reason: result.reason, requestId: result.requestId });
+  render();
 }
 function visit(actor) {
   if (!ACTORS[actor]) return;
-  if (town) { town.destroy(); town = null; }
-  state.view = 'town'; state.actor = actor; state.overlay = 'dialogue';
-  const meeting = { hotel: [450, 286], bakery: [304, 448], winery: [582, 448] }[actor];
-  [state.player.x, state.player.y] = meeting;
-  if (!state.visits.includes(actor)) { state.visits.push(actor); record('visit', actor, `Met ${ACTORS[actor].name}`); }
+  state.actor = actor;
+  state.view = actor; state.overlay = null; state[`${actor}Player`].color = state.player.color;
+  if (!state.visits.includes(actor)) { state.visits.push(actor); record('visit', actor, `Entered ${actor === 'hotel' ? 'Hotel Sole Nascente' : actor === 'bakery' ? 'Marta’s Bakery' : 'Sole Vineyard'}`); }
   save(); render(); window.scrollTo(0, 0);
 }
 function go(view) {
-  if (town) { town.destroy(); town = null; }
+  if (view === 'notebook') state.notebookReturn = ROOM_IDS.includes(state.view) ? state.view : 'town';
+  if (ROOM_IDS.includes(view)) state.actor = view;
   state.view = view; state.overlay = null; save(); render(); window.scrollTo(0, 0);
 }
 function closeOverlay() {
   state.overlay = null;
   save(); render();
-  document.querySelector('#town-canvas')?.focus();
+  const target=ROOM_IDS.includes(state.view)?`.person-hotspot[data-person="${state.roomPeople[state.actor]}"]`:'.building-hotspot';
+  main.querySelector(target)?.focus();
 }
-function openWorkspace() { state.overlay = 'workspace'; save(); render(); }
-function openDialogue() { state.overlay = 'dialogue'; save(); render(); }
+function openWorkspace() {
+  entryOpen = false;
+  state.mode ||= 'free';
+  if (!ROOM_IDS.includes(state.actor)) state.actor = 'hotel';
+  if (state.view !== 'town' && !ROOM_IDS.includes(state.view)) state.view = state.actor;
+  state.overlay = 'workspace'; save(); render(); window.scrollTo(0, 0);
+}
+function openDialogue() { if(!ROOM_IDS.includes(state.view))visit(state.actor||'hotel');state.overlay = 'dialogue'; save(); render(); }
+function talkRoomPerson(id) {
+  const actor = state.view;
+  if (!ROOM_STAFF[actor]?.[id]) return;
+  state.actor = actor; state.roomPeople[actor] = id; state.overlay = 'dialogue';
+  state.replies[actor] = null;
+  save(); render();
+}
+function roomGuide(actor) {
+  if (actor === 'bakery') {
+    if (!has('bakery', ['order', 'cost'])) return 'marta';
+    if (!has('bakery', ['one', 'two', 'three'])) return 'paolo';
+    return null;
+  }
+  if (actor === 'winery') {
+    if (!has('winery', ['options', 'taste'])) return 'sofia';
+    if (!has('winery', ['stock', 'forecast'])) return 'giulia';
+    return null;
+  }
+  if (!has('hotel', ['price', 'bookings'])) return 'lucia';
+  if (!has('hotel', ['other', 'comparable'])) return 'marco';
+  if (!has('hotel', ['full', 'costs'])) return 'elena';
+  return null;
+}
 function nextTask() {
-  if (!state.visits.includes('hotel')) return { actor: 'hotel', label: 'Meet Lucia at the hotel', action: 'Ask about the current room price. Then follow the breakfast supply chain.' };
-  if (!has('hotel', ['price', 'bookings'])) return { actor: 'hotel', label: 'Ask Lucia about bookings', action: 'Find the current room price and the number of rooms guests request.' };
-  if (!state.breakfast.decision) return { actor: 'bakery', label: 'Arrange breakfast supply', action: 'Ask Marta how one, two, and three bakers change output.' };
-  if (!state.breakfast.decision.reflection) return { actor: 'bakery', label: 'Reflect on breakfast', action: 'Compare your plan with the result and decide whether to revise it.' };
-  if (!state.hotel.decision) return { actor: 'hotel', label: 'Find demand and MR', action: 'Use Lucia’s observations to find demand and marginal revenue, then recommend a room rate.' };
-  if (!state.hotel.decision.reflection) return { actor: 'hotel', label: 'Reflect on room pricing', action: 'Explain what the tested rate did and whether you would revise it.' };
-  if (!state.hotel.elasticity?.reflection) return { actor: 'hotel', label: 'Explore hotel elasticity', action: 'Calculate elasticity at Lucia’s €170 rate and explain what it means for room revenue.' };
-  if (!state.winery.choice || state.winery.needsReview) return { actor: 'winery', label: state.winery.needsReview ? 'Review the wine order' : 'Compare wine supply', action: 'Ask Sofia about price, availability, and the tasting evidence.' };
-  if (!state.winery.reflection) return { actor: 'winery', label: 'Reflect on wine purchasing', action: 'Compare the order with your prediction and decide whether to revise it.' };
-  return { actor: 'hotel', label: 'Review and refine', action: 'Revisit a decision or review the notebook before discussion.' };
+  if (!state.visits.includes('hotel')) return { actor: 'hotel', label: 'Meet Lucia at the hotel', action: 'Ask about the 80-room hotel and the EUR reference observations.' };
+  if (!has('hotel', ['price', 'bookings'])) return { actor: 'hotel', label: 'Ask Lucia about the case', action: 'Collect her reference price and bookings, including the units.' };
+  if (!has('hotel', ['other', 'comparable'])) return { actor: 'hotel', label: 'Ask Marco about the comparison', action: 'Collect his comparison observation and the comparable conditions.' };
+  if (!has('hotel', ['full', 'costs'])) return { actor: 'hotel', label: 'Ask Elena about capacity and costs', action: 'Distinguish nightly room capacity from period demand and identify missing cost information.' };
+  if (!state.caseHotel.demand) return { actor: 'hotel', label: 'Derive the demand function', action: 'Use the two points collected from different actors, then check your function in the workspace.' };
+  if (!state.caseHotel.mr) return { actor: 'hotel', label: 'Derive TR and MR', action: 'Use your checked demand function to work out TR and MR.' };
+  if (!state.caseHotel.elasticity) return { actor: 'hotel', label: 'Calculate price elasticity', action: 'Calculate price elasticity of requested rooms at €170.' };
+  if (!state.caseHotel.interpretation) return { actor: 'hotel', label: 'Advise the hotel', action: 'Predict demand, capped sales and room revenue for your chosen rate.' };
+  return { actor: 'hotel', label: 'Hotel case complete · Review your notebook', action: 'Export your work for discussion. Bakery, wine and street practice are optional extensions.' };
 }
-function nextPeriodGuests() {
-  return Math.ceil(state.hotel.decision?.sold ?? hotelAtPrice(SCENARIO.hotel.referencePrice).sold);
+function nextPeriodGuests() { return SCENARIO.wine.dinnerGuests - SCENARIO.wine.outsideDiners; }
+function dinnerBottles() { return Math.ceil((nextPeriodGuests() + SCENARIO.wine.outsideDiners) * SCENARIO.wine.bottlesPerDiner); }
+function progressTrail() {
+ const p=state.caseHotel,marks=[has('hotel',['price','bookings','other','comparable','full','costs']),!!p.demand,!!p.mr,!!p.elasticity,!!p.interpretation];
+ const labels=['Gather evidence','Model demand','Analyse revenue','Interpret elasticity','Recommend a rate'];
+ const current=marks.findIndex(v=>!v);
+ return `<ol class="meeting-progress" aria-label="Hotel case progress">${labels.map((label,i)=>`<li class="${marks[i]?'done':i===current?'current':''}" ${i===current?'aria-current="step"':''}><span>${marks[i]?'✓':i+1}</span>${label}</li>`).join('')}</ol>`;
 }
-function dinnerBottles() { return nextPeriodGuests() + SCENARIO.wine.outsideDiners; }
 function townView() {
-  const task = nextTask();
-  const breakfast = state.breakfast.decision;
-  const hotel = state.hotel.decision;
-  const nextBreakfastGap = hotel && breakfast ? Math.max(0, nextPeriodGuests() - breakfast.rolls) : null;
-  const milestones = [has('hotel', ['price', 'bookings']), !!breakfast?.reflection, !!hotel?.reflection, !!state.hotel.elasticity?.reflection, !!state.winery.choice && !state.winery.needsReview && !!state.winery.reflection];
-  const finished = milestones.filter(Boolean).length;
-  return `<div class="game-heading"><div><p class="eyebrow">Day 01 · Riviera del Sole</p><h1>Hotel Sole Nascente</h1></div><span class="game-day">${finished} / ${milestones.length} steps</span></div>
-    <section class="game-shell" aria-label="Riviera district">
-      <div class="town-stage"><canvas id="town-canvas" width="900" height="540" tabindex="0" aria-label="Walkable Italian coastal district. Hotel at the centre, bakery to the southwest, vineyard to the southeast. Arrow keys or WASD move; E talks to a nearby person. Businesses can also be clicked."></canvas><div class="mobile-map-label hotel"><b>HOTEL SOLE NASCENTE</b><span>Pricing · demand · elasticity</span></div><div class="mobile-map-label bakery"><b>MARTA’S BAKERY</b><span>Production theory</span></div><div class="mobile-map-label winery"><b>SOLE VINEYARD</b><span>Wine purchasing</span></div>${state.overlay === 'dialogue' ? dialogueOverlay() : state.overlay === 'workspace' ? workspaceOverlay() : ''}</div>
-      <div class="game-status"><div class="game-objective"><span>Current objective</span><strong>${esc(task.label)}</strong></div><button class="game-go" data-visit="${task.actor}">Talk to ${esc(ACTORS[task.actor].name)} <span aria-hidden="true">→</span></button><div class="game-steps" role="img" aria-label="${finished} of 4 milestones complete">${milestones.map(done => `<i class="${done ? 'done' : ''}"></i>`).join('')}</div></div>
-      <div class="town-controls"><div class="touch-controls" aria-label="Movement controls"><button data-move="arrowleft" aria-label="Move left" title="Move left">◀</button><button data-move="arrowup" aria-label="Move up" title="Move up">▲</button><button data-move="arrowdown" aria-label="Move down" title="Move down">▼</button><button data-move="arrowright" aria-label="Move right" title="Move right">▶</button><button data-action="talk" aria-label="Talk nearby" title="Talk nearby">✦</button></div></div>
-    </section>
-    <nav class="district-links" aria-label="Places to visit">${[['hotel', 'Hotel Sole Nascente', 'Lucia · Pricing, demand, elasticity, TR / MR'], ['bakery', 'Marta’s Bakery', 'Marta · Production and marginal product'], ['winery', 'Sole Vineyard', 'Sofia · Wine supply and purchasing']].map(([id, name, topic]) => `<button class="district-link" data-visit="${id}"><span class="district-symbol ${id}" aria-hidden="true"></span><span><strong>${name}</strong><small>${topic}</small></span><span aria-hidden="true">→</span></button>`).join('')}</nav>
-    <details class="hotel-ledger"><summary>Hotel figures <span>${state.log.length} notes saved</span></summary><div class="ledger-content"><div><div class="metric-row"><span>Rooms sold</span><strong>${hotel ? fmt(hotel.sold) + ' / 80' : 'To decide'}</strong></div><div class="metric-row"><span>Room revenue</span><strong>${hotel ? eur(hotel.revenue) : '—'}</strong></div><div class="metric-row"><span>Breakfasts served</span><strong>${breakfast ? `${breakfast.served} / 60` : 'To arrange'}</strong></div><div class="metric-row"><span>Guest service</span><strong>${breakfast ? `${Math.round(breakfast.serviceRate * 100)}% served` : '—'}</strong></div>${nextBreakfastGap !== null ? `<div class="metric-row"><span>Next-period bread gap</span><strong>${nextBreakfastGap} rolls</strong></div>` : ''}</div><div><p>Hotel profit is not shown because room operating costs are unknown. Next-period breakfast assumes one guest per sold room; 20 additional diners are assumed for wine planning.</p><div class="swatches">${[['#477f9a','Blue'],['#bc6554','Coral'],['#75945c','Green'],['#9b779a','Violet']].map(([color,name]) => `<button class="swatch ${state.player.color === color ? 'selected' : ''}" style="--swatch:${color}" data-color="${color}" aria-label="${name} outfit" title="${name} outfit"></button>`).join('')}</div></div></div></details>`;
+ return `<div class="scene-heading"><div><p class="eyebrow">MANAGERIAL CITY · LAKE GARDA</p><h1>Your investigation starts here.</h1><p>Choose a building to enter. Speak with the team, gather the evidence and make your recommendation.</p></div><a href="student-case.html" target="_blank" rel="noopener">Read the hotel brief ↗</a></div>${progressTrail()}<div class="scene-host">${townScene()}${state.overlay==='street'?streetOverlay():state.overlay==='workspace'?workspaceOverlay():''}</div><nav class="district-links" aria-label="Places to visit">${[['hotel','Hotel Sole Nascente','Main case · Demand, revenue and pricing'],['bakery','Marta’s Bakery','Optional · Production and marginal product'],['winery','Sole Vineyard','Optional · Wine supply and purchasing']].map(([id,name,description])=>`<button class="district-link" data-visit="${id}"><strong>${name}</strong><small>${description}</small><span>Enter ↗</span></button>`).join('')}</nav><nav class="street-links" aria-label="Optional street exercises"><span>Optional street encounters</span>${STREET_PEOPLE.map(p=>`<button data-street="${p.id}">${esc(p.name)} · ${state.street[p.id]?.solved?'Completed':'Utility exercise'} ↗</button>`).join('')}</nav>`;
 }
-function suggestedQuestions(actor) {
-  const next = recommended(actor);
-  return [next, ...Q[actor].map(row => row[0]).filter(key => key !== next && !asked(actor, key)).slice(0, 2)];
+function roomView(actor) {
+ const staff=ROOM_STAFF[actor],meeting=MEETINGS[actor];
+ return `<div class="scene-heading"><div><p class="eyebrow">${actor==='hotel'?'MAIN HOTEL CASE':'OPTIONAL EXTENSION'} · ${meeting.location}</p><h1>${meeting.title}</h1><p>You’re at the table. Select a staff member to speak, or open the workbook in front of you.</p></div><button class="back-to-town" data-view="town">← Back to town</button></div>${progressTrail()}<div class="scene-host meeting-host">${meetingScene(actor,staff,esc)}${state.overlay==='dialogue'?dialogueOverlay():state.overlay==='workspace'?workspaceOverlay():''}</div><nav class="interior-actions" aria-label="Meeting controls">${Object.entries(staff).map(([id,p])=>`<button data-person="${id}"><strong>${esc(p.name)}</strong><small>${esc(p.role)}</small></button>`).join('')}<button data-action="workspace"><strong>Your workbook</strong><small>Calculations, evidence and recommendation</small></button><button data-view="town"><strong>Leave the meeting</strong><small>Return to the town overview</small></button></nav><p class="meeting-note">Your conversations, notes and unfinished calculations are saved in this browser. Return to any colleague whenever you need more information.</p>`;
 }
+// Topic prompts help students start an interview; they fill the box but the student still edits and sends the question.
+const STARTERS = {
+  lucia: ['your reference room price', 'the bookings at that price', 'the conditions behind your figures'],
+  marco: ['your comparison price', 'the bookings at that price', 'whether the two dates are comparable'],
+  elena: ['the hotel’s room capacity', 'the operating costs per room'],
+  marta: ['the hotel’s bread order', 'labour and ingredient costs'],
+  paolo: ['output with one, two or three bakers', 'the oven'],
+  sofia: ['the wine options and prices', 'the tasting results'],
+  giulia: ['estate stock', 'the dinner forecast']
+};
 function dialogueOverlay() {
   const id = state.actor, actor = ACTORS[id], current = state.replies[id];
-  const suggestions = suggestedQuestions(id);
-  return `<div class="scene-shade"></div><section class="scene-dialogue business-${id}" role="dialog" aria-modal="true" aria-label="Conversation with ${esc(actor.name)}">
-    <div class="scene-dialogue-head"><span>${esc(actor.name)} · ${esc(actor.role)}</span><button type="button" data-action="close-overlay" aria-label="Close conversation" title="Close conversation">×</button></div>
+  const speaker = ROOM_IDS.includes(state.view) ? roomPerson(id) : actor;
+  const turns = (conversations.get(state.roomPeople[id]) || []).slice(-30).reverse().map(turn => ({ detail: turn.question, data: { answer: turn.answer, source: turn.source, reason: turn.reason } }));
+  const pending = pendingQuestions.get(state.roomPeople[id]);
+  const latest = turns[0]?.data;
+  // Students only see a reason when they can act on it; configuration problems stay in the exported notebook for the instructor.
+  const fallbackLabels = {offline_mode:'Case reply · Offline mode',concurrency_limit:'Case reply · Busy, try again shortly',session_rate_limit:'Case reply · Please pause before asking again',ip_rate_limit:'Case reply · Busy, try again shortly'};
+  const replyLabel = latest?.source === 'model' ? 'AI reply' : latest?.source === 'mock' ? 'Simulated reply · Offline test' : latest?.source === 'boundary' ? 'Case reply · Student-work rule' : latest ? (fallbackLabels[latest.reason] || 'Case reply') : '';
+  return `<div class="scene-shade"></div><section class="scene-dialogue business-${id}" role="dialog" aria-modal="true" aria-label="Conversation with ${esc(speaker.name)}">
+    <div class="scene-dialogue-head"><span>${esc(speaker.name)} · ${esc(speaker.role)}</span><button type="button" data-action="close-overlay" aria-label="Close conversation" title="Close conversation">×</button></div>
     <div class="scene-interior ${id}" aria-hidden="true"><i></i><b></b><em></em></div>
-    <div class="scene-speech"><div class="scene-avatar ${id}" aria-hidden="true"><span></span><i></i></div><p>${esc(current?.answer || actor.introduction)}</p></div>
-    <div class="scene-questions"><span class="scene-caption">Ask ${esc(actor.name)}</span>${suggestions.map((key, i) => { const item = Q[id].find(row => row[0] === key); return `<button type="button" data-question="${key}" class="scene-question"><b>${i + 1}</b><span>${esc(item[1])}</span></button>`; }).join('')}
-    <details><summary>More questions</summary><div class="scene-more">${Q[id].filter(row => !suggestions.includes(row[0])).map(row => `<button type="button" data-question="${row[0]}">${asked(id, row[0]) ? '✓ ' : ''}${esc(row[1])}</button>`).join('')}</div></details></div>
-    <div class="scene-dialogue-foot"><button type="button" class="scene-primary" data-action="workspace">Open ${id === 'hotel' ? state.hotel.decision?.reflection ? 'elasticity' : 'pricing' : id === 'bakery' ? 'production' : 'purchasing'} workspace →</button><button type="button" data-view="notebook" class="scene-secondary">Notebook</button></div>
+    ${turns.length ? `<div class="student-turn"><b>You asked:</b> ${esc(turns[0].detail)}</div>` : ''}<div class="scene-speech" aria-live="polite"><div class="scene-avatar ${id}" aria-hidden="true">${esc(speaker.name.slice(0, 1))}</div><p>${esc(turns[0]?.data.answer || speaker.introduction)}</p></div>
+    ${pending ? '<small role="status">Waiting for a reply… You can close this conversation while it loads.</small>' : ''}${replyLabel ? `<small class="reply-source" role="status">${esc(replyLabel)}</small>` : ''}
+    ${turns.length > 1 ? `<details class="conversation-history"><summary>Earlier in this conversation</summary>${turns.slice(1).reverse().map(row => `<p><b>You:</b> ${esc(row.detail)}<br><b>${esc(speaker.name)}:</b> ${esc(row.data.answer)}</p>`).join('')}</details>` : ''}
+    <form class="free-question" data-form="free-question" aria-busy="${Boolean(pending)}"><label for="free-question-input">Your question for ${esc(speaker.name)}</label><div><input id="free-question-input" name="question" maxlength="400" autocomplete="off" required value="${esc(pending?.input || state.questionDrafts[state.roomPeople[id]] || '')}" ${pending ? 'disabled' : ''} placeholder="Type your own question…"><button type="submit" ${pending ? 'disabled' : ''}>${pending ? 'Waiting…' : 'Ask'}</button></div><small>Ask for facts; you work out the calculation and decision.</small></form>${!pending && (STARTERS[state.roomPeople[id]] || []).length ? `<div class="question-starters"><span>Ask about</span>${STARTERS[state.roomPeople[id]].map(topic => `<button type="button" data-starter="${esc(topic)}">${esc(topic)}</button>`).join('')}</div>` : ''}
+    <nav class="interview-switch" aria-label="Meeting colleagues"><span>Speak with</span>${Object.entries(ROOM_STAFF[id]).map(([key,p])=>`<button type="button" data-person="${key}" ${state.roomPeople[id]===key?'disabled':''}>${esc(p.name)}</button>`).join('')}</nav><div class="scene-dialogue-foot"><button type="button" class="scene-primary" data-action="workspace">Open ${id === 'hotel' ? 'hotel case' : id === 'bakery' ? 'production' : 'purchasing'} workspace →</button><button type="button" data-view="notebook" class="scene-secondary">Notebook</button></div>
+  </section>`;
+}
+function openStreet(id) {
+  if (!STREET_PEOPLE.some(person => person.id === id)) return;
+  state.streetId = id; state.overlay = 'street'; save(); render();
+}
+function chooseStreet(id) {
+  const person = STREET_PEOPLE.find(item => item.id === state.streetId);
+  const option = person?.options.find(item => item.id === id);
+  if (!option) return;
+  const previous = state.street[person.id] || { attempts: 0, solved: false };
+  const result = streetChoice(person, option.amounts);
+  const best = bestStreetChoice(person);
+  const correct = result.affordable && result.utility === best.utility;
+  state.street[person.id] = { choice: id, attempts: previous.attempts + 1, solved: previous.solved || correct };
+  record('utility_choice', 'street', `${person.name}: chose ${option.amounts.join(' and ')} items; €${result.cost} spent; ${result.utility} utility points${correct ? ' (highest affordable total)' : ''}.`, { person: person.name, choice: option.amounts, result, correct });
+  render();
+}
+function streetOverlay() {
+  const person = STREET_PEOPLE.find(item => item.id === state.streetId);
+  if (!person) return '';
+  const answer = state.street[person.id];
+  const chosen = person.options.find(option => option.id === answer?.choice);
+  const outcome = chosen ? streetChoice(person, chosen.amounts) : null;
+  const best = bestStreetChoice(person);
+  const correct = outcome?.affordable && outcome.utility === best.utility;
+  return `<div class="scene-shade"></div><section class="street-dialogue" role="dialog" aria-modal="true" aria-label="Utility choice with ${esc(person.name)}">
+    <header><div><small>${esc(person.role)} · Street encounter</small><strong>${esc(person.name)} needs your advice</strong></div><button type="button" data-action="close-overlay" aria-label="Close street exercise" title="Close">×</button></header>
+    <div class="street-body"><p>${esc(person.question)}</p><div class="street-goods">${person.goods.map(good => `<div><b>${esc(good.name)}</b><span>€${good.price} each</span><small>Extra utility from each: ${good.marginalUtility.join(', ')}</small></div>`).join('')}</div><small class="street-context">Illustrative utility points for this classroom exercise.</small>
+    <span class="scene-caption">Choose a bundle</span><div class="street-options">${person.options.map(option => { const result = streetChoice(person, option.amounts); return `<button type="button" data-street-choice="${option.id}" ${answer?.choice === option.id ? 'aria-current="true"' : ''}><strong>${option.amounts.map((amount, i) => `${amount} ${person.goods[i].name}`).join(' + ')}</strong><small>Cost €${result.cost} · ${result.affordable ? 'within budget' : 'over budget'}</small></button>`; }).join('')}</div>
+    ${outcome ? `<div class="street-result ${correct ? 'correct' : ''}" role="status"><b>${correct ? 'Best affordable choice' : 'Look again'}</b><p>Your bundle costs €${outcome.cost} and gives ${outcome.utility} utility points. ${correct ? `No affordable combination gives more than ${best.utility} points. Add the marginal utility of each item to see why.` : 'Add the extra utility from each item, then compare the affordable bundles.'}</p></div>` : ''}</div>
   </section>`;
 }
 function scratchResult(actor) {
@@ -152,16 +277,10 @@ function scratchResult(actor) {
 }
 function formulaHelp(actor) {
   if (actor === 'hotel') {
-    const accepted = state.hotel.model;
-    return `<p><code>P(Q) = a + bQ</code><br><b>P</b> is room price, <b>Q</b> is rooms requested, <b>a</b> is the intercept, and <b>b</b> is the slope.</p>
-      <p><code>b = (P₂ − P₁) / (Q₂ − Q₁)</code><br>Then use either observation to find <code>a = P − bQ</code>.</p>
-      <p><code>TR(Q) = aQ + bQ²</code>, so for uncapped demand <code>MR(Q) = a + 2bQ</code>. MR is not hotel profit; costs are unknown.</p>
-      ${accepted ? `<p><b>Your accepted demand model:</b> <code>P(Q) = ${fmt(accepted.intercept)} ${accepted.slope < 0 ? '−' : '+'} ${fmt(Math.abs(accepted.slope))}Q</code>.</p>
-      <p><code>Qd(P) = (P − a) / b</code><br><code>Rooms sold = min(Qd, 80)</code><br><code>Room revenue = P × rooms sold</code>.</p>` : '<p>First use Lucia’s two comparable observations to propose the case coefficients. This help gives the method, not the solved answer.</p>'}
-      ${state.hotel.decision?.reflection ? '<p><b>Part 2:</b> <code>Elasticity = (1 / b) × P / Qd</code>. Use requested rooms. A negative result means requests fall when price rises; the absolute value tells you the approximate percent change in requests for a 1% price change.</p>' : ''}`;
+    return `<p><code>TR(Q) = P(Q) × Q</code><br><code>MR(Q) = dTR/dQ</code> for uncapped demand revenue.</p><p><code>Q = (P − a) / b</code> for <code>P(Q) = a + bQ</code>.</p><p><code>Price elasticity = (1 / b) × (P / Q)</code>. Use the €170 reference observation.</p><p><code>Rooms sold = min(requested rooms, 80)</code><br><code>Room revenue = price × rooms sold</code>.</p><p>Uncapped MR does not describe capped sales. Operating costs are missing.</p>`;
   }
   if (actor === 'bakery') return `<p><code>Extra output = new rolls − previous rolls</code><br>Compare the extra rolls from each additional baker.</p><p><code>Order cost = (€20 × bakers) + (€0.60 × rolls produced)</code>.</p><p><code>Guests served = min(rolls, 60)</code><br><code>Contract contribution = (€3 × guests served) − order cost</code>.</p><p>Contribution from this contract is not total hotel profit.</p>`;
-  return `<p><code>Purchase cost = (estate bottles × €12) + (house bottles × €8)</code>.</p><p>Cover the forecast dinners, but remember that estate supply is limited to 60 bottles. A tasting score does not measure willingness to pay or profit.</p>`;
+  return `<p><code>Purchase cost = (estate bottles × €12) + (house bottles × €8)</code>.</p><p>Cover the forecast dinners, but remember that estate supply is limited to 30 bottles. A tasting score does not measure willingness to pay or profit.</p>`;
 }
 function scratchpad(actor) {
   const s = state.scratchpads[actor];
@@ -169,36 +288,14 @@ function scratchpad(actor) {
 }
 function workspaceOverlay() {
   const id = state.actor, actor = ACTORS[id];
-  const task = id === 'hotel' ? hotelTask() : id === 'bakery' ? bakeryTask() : wineryTask();
-  const latest = state.log.filter(entry => entry.actor === id && entry.kind === 'question').slice(0, 3);
-  return `<div class="scene-shade"></div><section class="mini-workspace business-${id}" role="dialog" aria-modal="true" aria-label="${esc(actor.name)} calculation workspace">
-    <div class="mini-head"><div><small>${esc(actor.role)} · ${SCENARIO.label}</small><strong>${id === 'hotel' ? 'Hotel exercises' : id === 'bakery' ? 'Breakfast production' : 'Wine purchasing'}</strong></div><button type="button" data-action="close-overlay" aria-label="Close workspace" title="Close workspace">×</button></div>
-    <div class="mini-columns"><aside class="mini-tools"><div class="mini-tool-links"><button type="button" class="scene-secondary" data-action="dialogue">← Talk to ${esc(actor.name)}</button><button type="button" class="scene-secondary" data-view="notebook">Notebook</button></div><details class="mini-evidence"><summary>Field notes <small>${latest.length} recent</small></summary><div>${latest.length ? latest.map(entry => `<div class="mini-note"><b>${esc(entry.detail)}</b><p>${esc(entry.data?.answer || '')}</p></div>`).join('') : '<p>No evidence yet. Talk to the owner to begin.</p>'}</div></details><div class="formula-tool"><button type="button" data-action="formula-help" aria-expanded="false" aria-controls="formula-help-${id}">Formula help <span aria-hidden="true">?</span></button><div id="formula-help-${id}" class="formula-content" hidden>${formulaHelp(id)}</div></div>${scratchpad(id)}</aside><div class="mini-task">${task}</div></div>
+  const contact = ROOM_IDS.includes(state.view) ? roomPerson(id) : actor;
+  // Optional extensions share the hotel workbook's card layout; their logic and form names are unchanged.
+  const task = id === 'hotel' ? caseHotelTask(state.caseHotel, state.interviews.hotel, esc) : `<p class="wb-context">Optional extension · illustrative euro figures, independent of the hotel room-demand case.</p><section class="wb-card wb-ext">${id === 'bakery' ? bakeryTask() : wineryTask()}</section>`;
+  const latest = state.log.filter(entry => entry.actor === id && entry.kind === 'question');
+  return `<div class="scene-shade"></div><section class="mini-workspace business-${id}" role="dialog" aria-modal="true" aria-label="${id === 'hotel' ? 'Hotel' : esc(actor.name)} calculation workspace">
+    <div class="mini-head"><div><small>${id === 'hotel' ? 'At the hotel meeting table · EUR demonstration' : 'At the '+(id==='bakery'?'bakery work table':'winery tasting table')+' · Optional extension'}</small><strong>${id === 'hotel' ? 'Hotel case exercises' : id === 'bakery' ? 'Breakfast production' : 'Wine purchasing'}</strong></div><button type="button" data-action="close-overlay" aria-label="Close workspace" title="Close workspace">×</button></div>
+    <div class="mini-columns"><aside class="mini-tools"><div class="mini-tool-links"><button type="button" class="scene-secondary" data-action="dialogue">← Talk to ${esc(contact.name)}</button><button type="button" class="scene-secondary" data-view="notebook">Notebook</button></div><details class="mini-evidence" open><summary>Collected evidence <small>${latest.length} saved</small></summary><div>${latest.length ? latest.map(entry => `<div class="mini-note"><small>${esc(entry.data?.speaker||'Hotel team')}</small><b>${esc(entry.detail)}</b><p>${esc(entry.data?.answer || '')}</p></div>`).join('') : '<p>No evidence yet. Ask the team about the information you need.</p>'}</div></details><div class="formula-tool"><button type="button" data-action="formula-help" aria-expanded="false" aria-controls="formula-help-${id}">Formula help <span aria-hidden="true">?</span></button><div id="formula-help-${id}" class="formula-content" hidden>${formulaHelp(id)}</div></div>${scratchpad(id)}</aside><div class="mini-task">${task}${id === 'hotel' ? `<div class="button-row"><button class="button secondary" data-action="hint">Need a hint?</button></div>${hintText('hotel')}` : ''}</div></div>
   </section>`;
-}
-function actorView() {
-  const id = state.actor, actor = ACTORS[id];
-  const current = state.replies[id];
-  const suggestions = suggestedQuestions(id);
-  const shirt = { hotel: '#b85e56', bakery: '#ce854c', winery: '#805d84' }[id];
-  return `<div class="actor-header"><div><button class="breadcrumb" data-view="town">← Back to town</button><p class="eyebrow" style="margin-top:12px">${esc(actor.role)} · ${SCENARIO.label}</p><h1>${esc(actor.name)} at ${id === 'hotel' ? 'Hotel Sole Nascente' : id === 'bakery' ? 'Marta’s Bakery' : 'Sole Vineyard'}</h1><p>${esc(actor.objective)}</p></div><button class="button secondary" data-view="notebook">Open notebook</button></div>
-    <div class="actor-columns"><section class="panel actor-left"><div class="portrait-band ${id}"><div class="portrait" style="--shirt:${shirt}"><span class="eyes"></span></div><div><div class="portrait-name">${esc(actor.name)}</div><div class="portrait-role">${esc(actor.role)}</div></div></div><div class="interview-body"><div class="speech"><span class="speaker">${esc(actor.name)} says</span>${esc(current?.answer || actor.introduction)}</div>
-    <h3>${current ? 'A useful next question' : 'Start here'}</h3><div class="question-list">${suggestions.map((key, i) => { const item = Q[id].find(row => row[0] === key); return `<button class="question ${i === 0 ? 'primary' : ''}" data-question="${key}"><span class="qicon">?</span><span>${esc(item[1])}</span></button>`; }).join('')}</div>
-    <details><summary>Other questions I can ask</summary><div class="question-list">${Q[id].filter(row => !suggestions.includes(row[0])).map(row => `<button class="question ${asked(id, row[0]) ? 'asked' : ''}" data-question="${row[0]}"><span class="qicon">${asked(id, row[0]) ? '✓' : '?'}</span><span>${esc(row[1])}</span></button>`).join('')}</div></details>
-    <hr class="section-rule"><p class="muted" style="font-size:12px">${esc(actor.personality)}. Answers are based on instructor-authored facts and a deterministic model. Questions and answers are saved in your notebook.</p></div></section>
-    <section class="panel actor-right"><div class="panel-heading"><strong>Your current task</strong><small>${id === 'hotel' ? 'Room demand' : id === 'bakery' ? 'Breakfast supply' : 'Wine supply'}</small></div><div class="task-body">${id === 'hotel' ? hotelTask() : id === 'bakery' ? bakeryTask() : wineryTask()}</div></section></div>`;
-}
-function hotelChart() {
-  const points = [120, 140, 160, 180, 200, 220].map(p => {
-    const s = hotelAtPrice(p); return `${32 + s.requested * 3.4},${164 - (p - 120) * 1.25}`;
-  }).join(' ');
-  return `<svg class="chart" viewBox="0 0 460 190" role="img" aria-label="Inverse hotel demand line. Capacity is 80 rooms; the two known observations are 69 rooms at 170 euro and 54 rooms at 190 euro."><line x1="32" y1="164" x2="432" y2="164" stroke="#879f99"/><line x1="32" y1="14" x2="32" y2="164" stroke="#879f99"/><line x1="304" y1="14" x2="304" y2="164" stroke="#d88c4c" stroke-dasharray="4 4"/><polyline points="${points}" fill="none" stroke="#307d72" stroke-width="3"/><circle cx="267" cy="102" r="5" fill="#af5d49"/><circle cx="216" cy="77" r="5" fill="#af5d49"/><text x="267" y="94" font-size="10" text-anchor="middle">A</text><text x="216" y="68" font-size="10" text-anchor="middle">B</text><text x="7" y="22" font-size="10">€ P</text><text x="374" y="180" font-size="10">rooms Q</text><text x="288" y="25" font-size="10" fill="#a65e31">capacity 80</text></svg>`;
-}
-function hotelPricePreview(value) {
-  if (String(value).trim() === '' || !Number.isFinite(Number(value))) return 'Choose a room price, then predict the result.';
-  const price = Number(value);
-  if (price < 110 || price > 220) return 'Use a price between €110 and €220.';
-  return `${eur(price)} selected. Predict room requests and room revenue before checking.`;
 }
 function reflectionForm(actor, value = '') {
   const prompt = actor === 'hotel' ? 'After seeing demand, MR, room revenue, and the capacity limit, would you keep or revise your rate? Why?'
@@ -206,66 +303,17 @@ function reflectionForm(actor, value = '') {
     : 'After seeing the quantities and purchase cost, would you keep or revise your wine order? Why?';
   return `<form class="post-result-reflection" data-form="${actor}-reflect"><label class="field">${prompt}<textarea name="reflection" minlength="25" required placeholder="Use the result to explain your next move...">${esc(value)}</textarea></label><button class="button secondary">${value ? 'Update reflection' : 'Save reflection'}</button>${value ? '<span class="reflection-saved">Reflection saved in the notebook</span>' : ''}</form>`;
 }
-function hotelPriceForm(h) {
-  const draftPrice = h.decision?.price ?? SCENARIO.hotel.referencePrice;
-  return `<form data-form="hotel-decide"><div class="price-control"><label for="room-price-slider">Room price <output data-selected-price>${eur(draftPrice)}</output></label><input id="room-price-slider" data-price-slider type="range" min="110" max="220" step="1" value="${round(draftPrice)}" aria-label="Room price slider"><div class="price-scale"><span>Less · €110</span><span>More · €220</span></div></div><label class="field">Precise room price (€)<input name="price" data-price-input type="number" min="110" max="220" step="0.01" required value="${round(draftPrice, 2)}"></label><output class="price-preview" data-hotel-preview aria-live="polite">${esc(hotelPricePreview(draftPrice))}</output><div class="field-grid"><label class="field">Predicted rooms requested<input name="predictedRequested" type="number" min="0" step="any" required placeholder="Use Qd(P)"></label><label class="field">Predicted room revenue (€)<input name="predictedRevenue" type="number" min="0" step="any" required placeholder="Price × min(requests, ${SCENARIO.hotel.rooms})"></label></div><label class="field">Can this rate be called profit-maximizing with the information available?<select name="profitClaim" required><option value="">Choose an answer</option><option value="no">No, hotel operating costs are unknown</option><option value="yes">Yes, the highest room revenue means highest profit</option><option value="unsure">I am not sure yet</option></select></label><label class="field">Why this price?<textarea name="reason" required placeholder="Consider demand, capacity, room revenue, and missing costs...">${esc(h.decision?.reason || '')}</textarea></label><button class="button">${h.decision ? 'Test revised room rate' : 'Test room rate'}</button></form>`;
-}
-function hotelDecisionResult(h) {
-  const d = h.decision;
-  const marginalRevenue = d.marginalRevenue ?? SCENARIO.hotel.demand.intercept + 2 * SCENARIO.hotel.demand.slope * d.requested;
-  return `<div class="notice" data-hotel-result><b>Your tested rate:</b> ${eur(d.price)} · ${fmt(d.requested)} rooms requested · ${fmt(d.sold)} sold · ${eur(d.revenue)} room revenue · ${eur(marginalRevenue)} uncapped MR at requested Q. ${esc(d.message)} ${d.capped ? 'Capacity limits sales; uncapped MR is not the marginal revenue of capped sales. ' : ''}Assuming one breakfast guest per sold room, the next period needs ${nextPeriodGuests()} rolls; the current bakery plan makes ${state.breakfast.decision?.rolls ?? 'an undecided number of'} rolls.</div>`;
-}
-function hotelElasticityTask(h) {
-  const example = hotelAtPrice(SCENARIO.hotel.referencePrice);
-  const change = Math.abs(example.elasticity);
-  const revenueDirection = example.capped || change < .99 ? 'rise' : change > 1.01 ? 'fall' : 'steady';
-  let body = `<h2>How sensitive are hotel guests?</h2><p>Use Lucia’s familiar rate so you can focus on what elasticity means. At ${eur(example.price)}, guests request ${fmt(example.requested)} rooms; the hotel can sell at most ${SCENARIO.hotel.rooms}.</p><div class="notice"><code>Elasticity = (1 / demand slope) × (price / rooms requested)</code><br>Your demand slope is ${fmt(SCENARIO.hotel.demand.slope)}, so <code>1 / slope = ${fmt(1 / SCENARIO.hotel.demand.slope)}</code>.</div>`;
-  if (!h.elasticity) {
-    body += `<form data-form="hotel-elasticity"><label class="field">Price elasticity of requested rooms at ${eur(example.price)}<input name="value" type="number" step="any" required placeholder="Include the minus sign"></label><label class="field">If Lucia raises the room rate slightly, guests will request...<select name="direction" required><option value="">Choose an answer</option><option value="fewer">Fewer rooms</option><option value="more">More rooms</option><option value="same">About the same number</option></select></label><label class="field">Near this rate, a small price rise would make room revenue...<select name="revenueDirection" required><option value="">Choose an answer</option><option value="rise">Rise</option><option value="fall">Fall</option><option value="steady">Stay about the same</option><option value="profit">Prove that profit rises</option></select></label><button class="button">Check elasticity and meaning</button></form>`;
-  } else {
-    body += `<div class="notice" data-elasticity-result><b>Elasticity at ${eur(example.price)}:</b> ${fmt(example.elasticity)}. A 1% higher room rate means approximately ${fmt(change)}% fewer room requests near this rate. ${example.capped ? 'Capacity currently limits sales, so the response of room revenue needs a separate capacity check.' : `Because demand is ${change > 1.01 ? 'elastic' : change < .99 ? 'inelastic' : 'near unit elastic'} and capacity does not bind here, room revenue would ${revenueDirection} after a small price rise.`} This does not establish hotel profit.</div><form data-form="hotel-elasticity-reflect"><label class="field">What would you tell Lucia about a small price increase, and what can this result not tell her about profit?<textarea name="reflection" minlength="20" required placeholder="Use the result in your advice...">${esc(h.elasticity.reflection || '')}</textarea></label><button class="button secondary">${h.elasticity.reflection ? 'Update advice' : 'Save advice to Lucia'}</button></form>`;
-  }
-  return body;
-}
-function hotelTask() {
-  const h = state.hotel, enough = has('hotel', ['price', 'bookings', 'other', 'comparable']);
-  const partOneDone = !!h.decision?.reflection;
-  let body = `<div class="hotel-part-track" aria-label="Hotel exercises"><span class="${partOneDone ? 'done' : 'active'}">1 · Demand, MR and room rate</span><span class="${h.elasticity?.reflection ? 'done' : partOneDone ? 'active' : ''}">2 · Elasticity</span></div><span class="stage-badge">${!enough ? 'Gather evidence' : !h.model ? 'Find demand' : !h.mr && !h.decision ? 'Find marginal revenue' : !h.decision ? 'Set a room rate' : !partOneDone ? 'Review your rate' : 'Interpret elasticity'}</span>`;
-  if (!enough) {
-    body += `<h2>Find the demand clues</h2><p>What price and requested-room pairs can you defend? Ask Lucia about the current price, bookings, another price, and whether the dates are comparable.</p><div class="step-list">${[['price','Current price'],['bookings','Bookings at that price'],['other','Second price and bookings'],['comparable','Comparable conditions']].map(([id,label]) => `<div class="step ${asked('hotel',id)?'done':''}"><b>${asked('hotel',id)?'✓':'•'}</b><span>${label}</span></div>`).join('')}</div>`;
-    if (asked('hotel','bookings') || asked('hotel','other')) body += `<div class="scroll-table"><table class="observation-table"><tr><th>Example</th><th>Price</th><th>Requested</th><th>Sold</th></tr>${asked('hotel','bookings') ? '<tr><td>A</td><td>€170</td><td>69</td><td>69</td></tr>' : ''}${asked('hotel','other') ? '<tr><td>B</td><td>€190</td><td>54</td><td>54</td></tr>' : ''}</table></div>`;
-  } else if (!h.model) {
-    body += `<h2>Propose inverse demand</h2><p>With the two uncensored examples, propose <b>P(Q) = a + bQ</b>. You have not been shown Lucia’s equation. Decide what slope and intercept fit the evidence.</p><div class="notice">A: (Q = 69, P = €170) &nbsp; B: (Q = 54, P = €190)<br>Same classroom conditions; neither example reaches 80 rooms.</div>
-    <form data-form="hotel-model"><div class="field-grid"><label class="field">Intercept a<input name="intercept" type="number" step="any" required placeholder="€"></label><label class="field">Slope b<input name="slope" type="number" step="any" required placeholder="€/room"></label></div><button class="button">Check proposed function</button></form>`;
-  } else if (!h.mr && !h.decision) {
-    body += `<h2>Turn demand into marginal revenue</h2><p>You found <b>P(Q) = ${fmt(h.model.intercept)} ${h.model.slope < 0 ? '−' : '+'} ${fmt(Math.abs(h.model.slope))}Q</b>. For uncapped demand, multiply price by Q to get total revenue, then double the Q coefficient to find MR.</p><div class="notice"><code>TR(Q) = aQ + bQ²</code><br><code>MR(Q) = a + 2bQ</code><br>Here a = ${fmt(h.model.intercept)} and b = ${fmt(h.model.slope)}.</div><form data-form="hotel-mr"><label class="field">What is the Q coefficient in MR(Q) = ${fmt(h.model.intercept)} + cQ?<input name="slope" type="number" step="any" required placeholder="Calculate c = 2 × b"></label><button class="button">Check marginal revenue</button></form>`;
-  } else if (!h.decision) {
-    body += `<h2>Choose a room rate</h2><p>Set a price, predict room requests and room revenue, then see the result. The hotel has ${SCENARIO.hotel.rooms} rooms; revenue is not profit.</p><details class="prior-tests"><summary>Review the demand chart${h.tests.length ? ' and earlier tests' : ''}</summary>${hotelChart()}${hotelTests()}</details>${hotelPriceForm(h)}`;
-  } else {
-    body += partOneDone
-      ? `<details class="prior-tests"><summary>Part 1 result · ${eur(h.decision.price)} room rate</summary>${hotelDecisionResult(h)}</details>${hotelElasticityTask(h)}<details class="prior-tests" data-hotel-edit><summary>Change your room rate</summary>${hotelPriceForm(h)}</details>`
-      : `<h2>Review your room rate</h2>${hotelDecisionResult(h)}${reflectionForm('hotel', h.decision.reflection)}<details class="prior-tests" data-hotel-edit><summary>Change your room rate</summary>${hotelPriceForm(h)}</details>`;
-  }
-  if (h.feedback && !(partOneDone && h.feedback === 'Saved: your post-result reflection is in the notebook.')) body += `<p class="feedback ${h.feedback.startsWith('Good') || h.feedback.startsWith('Saved') ? 'good' : ''}" role="status">${esc(h.feedback)}</p>`;
-  body += `<div class="button-row"><button class="button secondary" data-action="hint">Need a hint?</button></div>${hintText('hotel')}`;
-  if (h.mr || h.decision) body += `<details><summary>Show the mathematical model</summary><p>From two uncensored points, P(Q) = 262 − (4/3)Q. For uncapped demand, TR(Q) = 262Q − (4/3)Q² and MR(Q) = 262 − (8/3)Q. Room sales still stop at ${SCENARIO.hotel.rooms}.</p></details>`;
-  return body;
-}
-function hotelTests() {
-  if (!state.hotel.tests.length) return '';
-  return `<div class="scroll-table"><table class="data-table"><tr><th>Price</th><th>Your demand</th><th>Model demand</th><th>Sold</th><th>Room revenue</th></tr>${state.hotel.tests.map(t => `<tr><td>${eur(t.price)}</td><td>${fmt(t.prediction)}</td><td>${fmt(t.requested)}</td><td>${fmt(t.sold)}</td><td>${eur(t.revenue)}</td></tr>`).join('')}</table></div>`;
-}
 function bakeryTask() {
   const b = state.breakfast, ready = has('bakery', ['order', 'one', 'two', 'three', 'cost']);
   const tested = new Set(b.runs.filter(run => run.verified !== false).map(run => run.bakers));
   const nextBakers = SCENARIO.breakfast.plans.find(plan => !tested.has(plan.bakers))?.bakers ?? 1;
   let body = `<span class="stage-badge">${!ready ? '01 · Investigate production' : tested.size < 3 ? '02 · Calculate and test' : '03 · Compare and decide'}</span>`;
   if (!ready) {
-    body += `<h2>Find the production facts</h2><p>How many rolls can Marta produce with one, two, and three bakers sharing one oven? What does each plan cost?</p><div class="step-list">${[['order','Hotel order'],['one','One baker'],['two','Two bakers'],['three','Three bakers'],['cost','Labour and ingredient cost']].map(([id,label]) => `<div class="step ${asked('bakery',id)?'done':''}"><b>${asked('bakery',id)?'✓':'•'}</b><span>${label}</span></div>`).join('')}</div>`;
+    body += `<h2>Find the production facts</h2><p>Ask Marta about the hotel order and costs. Ask Paolo how many rolls one, two, and three bakers produce using the same oven.</p><div class="step-list">${[['order','Hotel order'],['one','One baker'],['two','Two bakers'],['three','Three bakers'],['cost','Labour and ingredient cost']].map(([id,label]) => `<div class="step ${asked('bakery',id)?'done':''}"><b>${asked('bakery',id)?'✓':'•'}</b><span>${label}</span></div>`).join('')}</div>`;
   } else {
-    body += `<h2>${tested.size < 3 ? 'Calculate a production plan' : 'Choose a plan you can defend'}</h2><p>Use Marta’s answers to calculate output, extra output from the added baker, cost, and guests served. Test all three plans before choosing.</p><div class="step-list">${SCENARIO.breakfast.plans.map(plan => `<div class="step ${tested.has(plan.bakers) ? 'done' : ''}"><b>${tested.has(plan.bakers) ? '✓' : '•'}</b><span>${plan.bakers} baker${plan.bakers > 1 ? 's' : ''} ${tested.has(plan.bakers) ? 'tested' : 'to test'}</span></div>`).join('')}</div>
-    <form data-form="bakery-test"><label class="field">Bakers scheduled<select name="bakers">${SCENARIO.breakfast.plans.map(p => `<option value="${p.bakers}" ${nextBakers === p.bakers ? 'selected' : ''}>${p.bakers} baker${p.bakers > 1 ? 's' : ''}</option>`).join('')}</select></label><div class="field-grid"><label class="field">Predicted rolls produced<input name="predictedRolls" type="number" min="0" step="any" required placeholder="From Marta’s answer"></label><label class="field">Extra rolls from this baker<input name="predictedExtra" type="number" min="0" step="any" required placeholder="Difference from prior plan"></label><label class="field">Predicted order cost (€)<input name="predictedCost" type="number" min="0" step="any" required placeholder="Labour + ingredients"></label><label class="field">Predicted guests served<input name="prediction" type="number" min="0" max="60" step="any" required placeholder="At most 60"></label></div><button class="button">Test this production plan</button></form>`;
-    if (b.runs.length) body += `<details class="prior-tests"><summary>Review tested plans (${tested.size}/3 verified)</summary><div class="scroll-table"><table class="data-table"><tr><th>Bakers</th><th>Your extra</th><th>Actual extra</th><th>Served</th><th>Order cost</th><th>Status</th></tr>${b.runs.map(r => `<tr><td>${r.bakers}</td><td>${fmt(r.predictions?.extraOutput)}</td><td>${r.extraOutput ?? r.rolls - (SCENARIO.breakfast.plans[r.bakers - 2]?.rolls ?? 0)}</td><td>${r.served}</td><td>${eur(r.orderCost)}</td><td>${r.verified === false ? 'Re-test' : 'Checked'}</td></tr>`).join('')}</table></div></details>`;
+    body += `<h2>${tested.size < 3 ? 'Calculate a production plan' : 'Choose a plan you can defend'}</h2><p>Use the figures you gathered to calculate extra output, order cost, and guests served. Test all three plans before choosing.</p><div class="scroll-table"><table class="observation-table"><tr><th>Bakers</th><th>Rolls from one oven</th></tr>${SCENARIO.breakfast.plans.map(plan => `<tr><td>${plan.bakers}</td><td>${plan.rolls}</td></tr>`).join('')}</table></div><p class="muted">Hotel order: ${SCENARIO.breakfast.guests} rolls · Labour: €20 per baker for a one-hour breakfast batch · Ingredients: €0.60 per roll produced. Surplus rolls have no resale value in this contract.</p><div class="step-list">${SCENARIO.breakfast.plans.map(plan => `<div class="step ${tested.has(plan.bakers) ? 'done' : ''}"><b>${tested.has(plan.bakers) ? '✓' : '•'}</b><span>${plan.bakers} baker${plan.bakers > 1 ? 's' : ''} ${tested.has(plan.bakers) ? 'tested' : 'to test'}</span></div>`).join('')}</div>
+    <form data-form="bakery-test"><label class="field">Bakers scheduled<select name="bakers">${SCENARIO.breakfast.plans.map(p => `<option value="${p.bakers}" ${nextBakers === p.bakers ? 'selected' : ''}>${p.bakers} baker${p.bakers > 1 ? 's' : ''}</option>`).join('')}</select></label><div class="field-grid"><label class="field">Extra rolls from this baker<input name="predictedExtra" type="number" min="0" step="any" required placeholder="Difference from prior plan"></label><label class="field">Predicted order cost (€)<input name="predictedCost" type="number" min="0" step="any" required placeholder="Labour + ingredients"></label><label class="field">Predicted guests served<input name="prediction" type="number" min="0" max="60" step="any" required placeholder="At most 60"></label></div><button class="button">Test this production plan</button></form>`;
+    if (b.runs.length) body += `<details class="prior-tests"><summary>Review tested plans (${tested.size}/3 verified)</summary><div class="scroll-table"><table class="data-table"><tr><th>Bakers</th><th>Your extra</th><th>Actual extra</th><th>Served</th><th>Order cost</th><th>Status</th></tr>${b.runs.map(r => `<tr><td>${r.bakers}</td><td>${fmt(r.predictions?.extraOutput)}</td><td>${r.verified ? r.extraOutput : '—'}</td><td>${r.verified ? r.served : '—'}</td><td>${r.verified ? eur(r.orderCost) : '—'}</td><td>${r.verified === false ? 'Re-test' : 'Checked'}</td></tr>`).join('')}</table></div></details>`;
     if (tested.size === 3) body += `<hr class="section-rule"><h3>Final breakfast order</h3><p>Which plan best balances service with cost? You can still test another option first.</p><form data-form="bakery-decide"><label class="field">Choose number of bakers<select name="bakers">${SCENARIO.breakfast.plans.map(p => `<option value="${p.bakers}" ${b.decision?.bakers === p.bakers ? 'selected' : ''}>${p.bakers} baker${p.bakers > 1 ? 's' : ''}</option>`).join('')}</select></label><label class="field">Explain your decision<textarea name="reason" required placeholder="Compare extra output, guests served, costs, and the fixed oven...">${esc(b.decision?.reason || '')}</textarea></label><button class="button">${b.decision ? 'Update order' : 'Commit breakfast order'}</button></form>`;
     if (b.decision) body += `<div class="notice"><b>Current order:</b> ${b.decision.bakers} bakers serve ${b.decision.served}/60 guests. Contribution from this breakfast contract is ${eur(b.decision.contribution)}, not total hotel profit.</div>${reflectionForm('bakery', b.decision.reflection)}`;
   }
@@ -274,12 +322,12 @@ function bakeryTask() {
   return body;
 }
 function wineryTask() {
-  const ready = has('winery', ['options', 'stock', 'taste']);
-  let body = `<span class="stage-badge">${ready ? '02 · Compare purchase options' : '01 · Interview the winemaker'}</span>`;
-  if (!ready) body += `<h2>What can Sofia supply?</h2><p>Ask about the two wines, the estate’s limit, and the tasting results. You need those facts before choosing a purchase plan.</p><div class="step-list">${[['options','Purchase options'],['stock','Estate supply limit'],['taste','Tasting evidence']].map(([id,label]) => `<div class="step ${asked('winery',id)?'done':''}"><b>${asked('winery',id)?'✓':'•'}</b><span>${label}</span></div>`).join('')}</div>`;
+  const ready = has('winery', ['options', 'stock', 'forecast', 'taste']);
+  let body = `<span class="stage-badge">${ready ? '02 · Compare purchase options' : '01 · Interview the winery team'}</span>`;
+  if (!ready) body += `<h2>What can the winery supply?</h2><p>Ask Sofia about the wines and tasting results. Ask Giulia about available stock and the hotel’s dinner forecast.</p><div class="step-list">${[['options','Purchase options'],['stock','Estate supply limit'],['forecast','Dinner forecast'],['taste','Tasting evidence']].map(([id,label]) => `<div class="step ${asked('winery',id)?'done':''}"><b>${asked('winery',id)?'✓':'•'}</b><span>${label}</span></div>`).join('')}</div>`;
   else {
     const bottles = dinnerBottles();
-    body += `<h2>Choose wine for ${bottles} dinners</h2><p>Assume one bottle per sold room plus ${SCENARIO.wine.outsideDiners} outside dinner bookings. House wine is €8 per bottle; estate reserve is €12 and limited to 60 bottles. Calculate quantities and cost before ordering.</p><form data-form="winery-decide"><div class="choice-cards">${SCENARIO.wine.options.map(opt => `<label class="choice-card"><input type="radio" name="choice" value="${opt.id}" ${state.winery.choice === opt.id ? 'checked' : ''} required><span><b>${opt.id === 'mixed' ? 'Estate reserve plus house wine' : 'House wine only'}</b><small>${esc(opt.tasting)}</small></span></label>`).join('')}</div><div class="field-grid"><label class="field">Estate bottles<input name="predictedEstate" type="number" min="0" max="60" step="1" required placeholder="0–60"></label><label class="field">House bottles<input name="predictedHouse" type="number" min="0" step="1" required placeholder="Cover the rest"></label><label class="field">Predicted purchase cost (€)<input name="predictedCost" type="number" min="0" step="any" required placeholder="Work out total"></label></div><label class="field">Why this option?<textarea name="reason" required placeholder="Discuss cost, availability, and what is still uncertain...">${esc(state.winery.reason)}</textarea></label><button class="button">${state.winery.choice ? 'Test revised order' : 'Test and save wine order'}</button></form>`;
+    body += `<h2>Choose wine for ${nextPeriodGuests() + SCENARIO.wine.outsideDiners} diners</h2><p>This optional extension assumes ${nextPeriodGuests()} resident dinner guests plus ${SCENARIO.wine.outsideDiners} outside diners, one 750 ml bottle shared by two adult diners who choose wine. These figures are independent of the hotel room-demand estimate. House wine is €8 per bottle; estate reserve is €12 and limited to 30 bottles. Calculate quantities and cost before ordering.</p><form data-form="winery-decide"><div class="choice-cards">${SCENARIO.wine.options.map(opt => `<label class="choice-card"><input type="radio" name="choice" value="${opt.id}" ${state.winery.choice === opt.id ? 'checked' : ''} required><span><b>${opt.id === 'mixed' ? 'Estate stock first then house wine' : 'House wine only'}</b><small>${esc(opt.tasting)}</small></span></label>`).join('')}</div><div class="field-grid"><label class="field">Estate bottles<input name="predictedEstate" type="number" min="0" max="30" step="1" required placeholder="0–30"></label><label class="field">House bottles<input name="predictedHouse" type="number" min="0" step="1" required placeholder="Cover the rest"></label><label class="field">Predicted purchase cost (€)<input name="predictedCost" type="number" min="0" step="any" required placeholder="Work out total"></label></div><label class="field">Why this option?<textarea name="reason" required placeholder="Discuss cost, availability, and what is still uncertain...">${esc(state.winery.reason)}</textarea></label><button class="button">${state.winery.choice ? 'Test revised order' : 'Test and save wine order'}</button></form>`;
     if (state.winery.choice) body += `<div class="notice ${state.winery.needsReview ? 'warning' : ''}" data-wine-result><b>Your last tested order:</b> ${state.winery.estate} estate + ${state.winery.house} house bottles · ${eur(state.winery.cost)} purchase cost. ${state.winery.needsReview ? 'The room forecast changed. Calculate the new quantities and test this order again.' : 'We have not estimated its effect on hotel profit or guest satisfaction.'}</div>${state.winery.needsReview ? '' : reflectionForm('winery', state.winery.reflection)}`;
   }
   if (state.winery.feedback) body += `<p class="feedback ${state.winery.feedback.startsWith('Saved') ? 'good' : ''}" role="status">${esc(state.winery.feedback)}</p>`;
@@ -287,171 +335,128 @@ function wineryTask() {
   return body;
 }
 function hintText(actor) {
-  const elasticityPart = actor === 'hotel' && !!state.hotel.decision?.reflection;
-  const level = state.hints[elasticityPart ? 'hotelElasticity' : actor] || 0;
+  const stage = actor === 'hotel' ? caseHotelStage(state.caseHotel) : null;
+  const level = state.hints[stage ? `hotel-${stage}` : actor] || 0;
   if (!level) return '';
-  const hints = elasticityPart ? ['Use requested rooms in the elasticity formula, not a room-sales cap.', 'From P(Q) = a + bQ, the change in Q for a €1 price change is 1 / b.', 'A negative result means requests fall as price rises. Compare |elasticity| with 1 to reason about room revenue.']
-    : actor === 'hotel' ? ['Two different price–quantity pairs under the same conditions can identify a straight line.', 'Compute the slope as ΔP/ΔQ. MR has twice this Q coefficient.', 'Room revenue uses rooms sold, which can be less than rooms requested when capacity binds.']
-    : actor === 'bakery' ? ['Compare extra output from each additional baker.', 'A third baker adds five rolls, but the hotel has only 60 guests.', 'Compare the contribution for each plan: breakfast revenue minus the bread order cost.']
-    : ['The estate can provide only 60 bottles.', `Calculate the total purchase cost for each ${dinnerBottles()}-bottle plan.`, 'A tasting score is not a measured willingness to pay.'];
+  const hotelHints = {
+    demand: ['Find one complete price–quantity observation from each of Lucia and Marco.', 'Choose your axes and compare the changes between observations.', 'Check whether your function reproduces both observations under the stated conditions.'],
+    mr: ['Multiply your checked P(Q) by Q to find TR(Q).', 'Differentiate TR(Q) term by term for MR(Q).', 'Keep the sign and distinguish uncapped revenue from sales with a capacity limit.'],
+    elasticity: ['Use the €170 observation and its requested rooms.', 'Invert the inverse-demand slope to obtain dQ/dP.', 'Interpret a percentage demand response, holding other demand conditions fixed.'],
+    interpretation: ['Calculate requested rooms using the demand equation.', 'Cap rooms sold at 80 before calculating room revenue.', 'A revenue comparison cannot establish profit maximization when operating costs are missing.'],
+    complete: ['Review your saved reasoning in the notebook.', 'Check that your units and assumptions are clear.', 'Export your notebook for discussion with your instructor.']
+  };
+  const hints = actor === 'hotel' ? hotelHints[stage]
+    : actor === 'bakery' ? ['Compare extra output from each additional baker.', 'Compare each crew’s output with the order; extra production may not serve additional guests.', 'Compare the contribution for each plan: breakfast revenue minus the bread order cost.']
+    : ['The estate can provide only 30 bottles.', 'First calculate the bottle requirement from the dinner forecast and sharing assumption.', 'A tasting score is not a measured willingness to pay.'];
   return `<div class="hint-box">Hint ${Math.min(level, 3)}: ${esc(hints[Math.min(level, 3) - 1])}</div>`;
 }
 function notebookView() {
   const interviews = state.log.filter(e => e.kind === 'question');
   const work = state.log.filter(e => e.kind !== 'question' && e.kind !== 'visit');
-  return `<div class="screen-head"><div><p class="eyebrow">Saved on this device</p><h1>Field notebook</h1></div><div class="button-row"><button class="button secondary" data-view="town">← Town</button><button class="button" data-action="export">Export JSON ↓</button></div></div>
-  <div class="notebook-grid"><section class="panel"><h2>Evidence and interviews</h2>${interviews.length ? interviews.map(e => `<div class="entry"><strong>${esc(ACTORS[e.actor]?.name || e.actor)} · ${esc(e.detail)}</strong><p>${esc(e.data?.answer || '')}</p><small>${new Date(e.at).toLocaleString()}</small></div>`).join('') : '<p class="empty">No questions asked yet. Visit a business to begin.</p>'}</section>
-  <section class="panel"><h2>Models, tests, and decisions</h2>${work.length ? work.map(e => `<div class="entry"><strong>${esc(e.kind.replaceAll('_',' '))} · ${esc(ACTORS[e.actor]?.name || e.actor)}</strong><p>${esc(e.detail)}</p><small>${new Date(e.at).toLocaleString()}</small></div>`).join('') : '<p class="empty">Your proposals, tests, revisions, hints, and decisions will appear here.</p>'}</section>
-  <section class="panel full"><h2>Current results</h2><div class="field-grid"><div><div class="metric-row"><span>Breakfast order</span><strong>${state.breakfast.decision ? `${state.breakfast.decision.bakers} bakers · ${state.breakfast.decision.served} served` : 'Not decided'}</strong></div><div class="metric-row"><span>Hotel room rate</span><strong>${state.hotel.decision ? eur(state.hotel.decision.price) : 'Not decided'}</strong></div></div><div><div class="metric-row"><span>Hotel elasticity</span><strong>${state.hotel.elasticity?.reflection ? `${fmt(state.hotel.elasticity.value)} · interpreted` : 'To explore'}</strong></div><div class="metric-row"><span>Wine purchase</span><strong>${state.winery.choice ? `${state.winery.choice === 'house' ? 'House' : 'Mixed'}${state.winery.needsReview ? ' · review needed' : ''}` : 'Not decided'}</strong></div></div></div><p class="muted" style="font-size:12px">These are local, simulated classroom records. Export before clearing browser storage. Do not treat demonstration data as observed hotel results.</p></section></div>`;
+  const returnPlace = ROOM_IDS.includes(state.notebookReturn) ? state.notebookReturn : 'town';
+  const h = state.caseHotel, done = caseHotelComplete(h);
+  const hints = Object.entries(state.hints || {}).filter(([key]) => key.startsWith('hotel')).reduce((sum, [, n]) => sum + n, 0);
+  const row = (label, value) => `<div class="metric-row"><span>${label}</span><strong>${value}</strong></div>`;
+  const step = (n, title, ok, body) => `<li class="nb-step ${ok ? 'done' : ''}"><b aria-hidden="true">${ok ? '✓' : n}</b><div><h3>${title}</h3>${ok ? body : '<p class="empty">Not finished yet.</p>'}</div></li>`;
+  // Evidence grouped by the person who gave it, oldest question first.
+  const byPerson = new Map();
+  for (const e of [...interviews].reverse()) { const who = e.data?.speaker || e.actor; byPerson.set(who, [...(byPerson.get(who) || []), e]); }
+  const evidence = byPerson.size ? [...byPerson].map(([who, rows]) => `<div class="nb-person"><h3>${esc(who)}</h3>${rows.map(e => `<div class="entry"><strong>${esc(e.detail)}</strong><p>${esc(e.data?.answer || '')}</p></div>`).join('')}</div>`).join('') : '<p class="empty">Interview the hotel staff to begin.</p>';
+  const ext = [
+    state.breakfast.decision ? `<div class="nb-ext"><h3>Bakery · ${state.breakfast.decision.bakers} bakers</h3><p>${state.breakfast.decision.served}/60 guests served · ${eur(state.breakfast.decision.contribution)} contract contribution</p>${state.breakfast.decision.reason ? `<blockquote>${esc(state.breakfast.decision.reason)}</blockquote>` : ''}${state.breakfast.decision.reflection ? `<blockquote>${esc(state.breakfast.decision.reflection)}</blockquote>` : ''}</div>` : '',
+    state.winery.choice ? `<div class="nb-ext"><h3>Wine · ${state.winery.choice === 'house' ? 'House wine only' : 'Estate stock first, then house wine'}</h3><p>${state.winery.estate ?? 0} estate + ${state.winery.house ?? 0} house bottles · ${eur(state.winery.cost || 0)} purchase cost</p>${state.winery.reflection ? `<blockquote>${esc(state.winery.reflection)}</blockquote>` : ''}</div>` : ''
+  ].join('');
+  return `<div class="screen-head"><div><p class="eyebrow">${storageUnavailable ? 'Kept in this tab only' : 'Saved on this device'}</p><h1>Field notebook</h1></div><div class="button-row"><button class="button secondary" data-view="${returnPlace}">← ${returnPlace[0].toUpperCase() + returnPlace.slice(1)}</button><button class="button secondary" data-action="print">Print or save as PDF</button><button class="button" data-action="export">Export JSON ↓</button></div></div>
+  <section class="panel nb-id"><label class="field">Your name or student number <small>(included when you export or print, so your instructor knows whose work this is)</small><input data-student-name maxlength="80" autocomplete="name" value="${esc(state.studentName || '')}" placeholder="e.g. Maria Rossi · s123456"></label></section>
+  <div class="notebook-grid nb-report">
+  <section class="panel full"><h2>Hotel case · Saved rate</h2><p>${done ? 'Completed · Written reasoning awaits instructor review.' : 'Continue the hotel workspace to finish the main assignment.'}${hints ? ` · ${hints} hint${hints > 1 ? 's' : ''} used` : ''}</p>
+    <ol class="nb-steps">
+      ${step(1, 'Demand line', h.demand, h.demand ? `<p><code>P(Q) = ${esc(h.demand.intercept)} + (${esc(h.demand.slope)})Q</code></p>` : '')}
+      ${step(2, 'Total and marginal revenue', h.mr, h.mr && h.demand ? `<p><code>TR(Q) = ${esc(h.demand.intercept)}Q + (${esc(h.mr.tr)})Q²</code> · <code>MR(Q) = ${esc(h.demand.intercept)} + (${esc(h.mr.mr)})Q</code></p>` : '')}
+      ${step(3, 'Price elasticity at €170', h.elasticity, h.elasticity ? `<p>Your elasticity: <b>${esc(h.elasticity.value)}</b></p><blockquote>${esc(h.elasticity.explanation)}</blockquote>` : '')}
+      ${step(4, 'Room rate', h.interpretation, h.interpretation ? `<p>${eur(h.interpretation.price)} · ${fmt(h.interpretation.requested)} requested · ${fmt(h.interpretation.sold)} sold · ${eur(h.interpretation.revenue)} room revenue</p><blockquote>${esc(h.interpretation.reflection)}</blockquote>` : '')}
+    </ol>${done ? hotelDebrief(h, esc) : ''}${state.archives?.length ? '<p class="muted">Work from the previous hotel exercise is preserved in the exported notebook under archives.</p>' : ''}</section>
+  <section class="panel"><h2>Evidence by person</h2>${evidence}</section>
+  <section class="panel"><h2>Optional extensions</h2>${ext || '<p class="empty">No bakery or wine decisions yet. These are optional.</p>'}
+    <h2 class="nb-sub">Current results</h2>${row('Hotel TR and MR', h.mr ? 'Completed' : 'To explore')}${row('Hotel elasticity', h.elasticity ? 'Checked' : 'To explore')}${row('Hotel advice', h.interpretation ? 'Saved' : 'To write')}${row('Bakery extension', state.breakfast.decision ? `${state.breakfast.decision.bakers} bakers` : 'Not decided')}${row('Wine extension', state.winery.choice ? (state.winery.choice === 'house' ? 'House' : 'Mixed') : 'Not decided')}</section>
+  <details class="panel full nb-log"><summary>Full activity log (${work.length} entries)</summary>${work.length ? work.map(e => `<div class="entry"><strong>${esc(e.kind.replaceAll('_',' '))} · ${esc(ACTORS[e.actor]?.name || e.actor)}</strong><p>${esc(e.detail)}</p><small>${new Date(e.at).toLocaleString()}</small></div>`).join('') : '<p class="empty">Your proposals, tests, revisions, hints, and decisions will appear here.</p>'}</details>
+  </div><p class="muted nb-foot">The hotel case uses EUR and an 80-room limit. Bakery and winery are separate illustrative euro exercises. Export your notebook before clearing browser storage.</p>`;
 }
 function render() {
-  if (town) { town.destroy(); town = null; }
   document.querySelectorAll('[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === state.view));
   document.querySelector('#notebook-count').textContent = state.log.length;
-  main.innerHTML = state.view === 'town' ? townView() : state.view === 'notebook' ? notebookView() : actorView();
-  if (state.view === 'town') {
-    town = new Town(document.querySelector('#town-canvas'), state.player, visit, (_, force) => {
-      const now = Date.now(); if (force || now - lastMoveSave > 800) { lastMoveSave = now; save(); }
-    }, label => toast(`${label} opens in a later district. Try the hotel, bakery, or vineyard.`));
-    town.paused = !!state.overlay;
-    bindTouch();
+  const showEntry = entryOpen || !state.mode;
+  document.body.classList.toggle('at-entry', showEntry);
+  document.body.classList.toggle('in-game', !showEntry);
+  document.querySelector('.header').inert = showEntry || !!state.overlay;
+  main.innerHTML = showEntry ? modeView() : state.view === 'town' ? townView() : ROOM_IDS.includes(state.view) ? roomView(state.view) : notebookView();
+  if (storageUnavailable) main.insertAdjacentHTML('afterbegin', '<p class="notice" role="status">Browser storage is unavailable. Keep this tab open and export your notebook before leaving; your work cannot survive a reload.</p>');
+  restoreDrafts();
+  if (showEntry) {
+    requestAnimationFrame(() => { if (!main.querySelector('.entry-card')?.contains(document.activeElement)) main.querySelector('[data-mode]')?.focus({preventScroll:true}); });
+    return;
+  }
+  if (state.view === 'town' || ROOM_IDS.includes(state.view)) {
     if (state.overlay) requestAnimationFrame(() => {
-      const selector = state.overlay === 'dialogue' ? '.scene-question' : '.mini-task input, .mini-task select, .mini-task textarea, .mini-tool-links button';
+      if (main.querySelector('[role="dialog"]')?.contains(document.activeElement)) return;
+      const selector = state.overlay === 'dialogue' ? '#free-question-input' : state.overlay === 'street' ? '.street-options button' : '.mini-task input, .mini-task select, .mini-task textarea, .mini-tool-links button';
       main.querySelector(selector)?.focus({ preventScroll: true });
     });
   }
 }
-function bindTouch() {
-  document.querySelectorAll('[data-move]').forEach(button => {
-    const key = button.dataset.move;
-    button.addEventListener('pointerdown', e => { e.preventDefault(); button.setPointerCapture(e.pointerId); town?.setControl(key, true); });
-    for (const type of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(type, e => { e.preventDefault(); town?.setControl(key, false); });
-  });
+function modeView() {
+  return `<section class="investigation-entry" aria-labelledby="mode-title"><div class="entry-world" aria-hidden="true"></div><div class="entry-veil" aria-hidden="true"></div><section class="entry-card" role="dialog" aria-modal="true" aria-labelledby="mode-title" aria-describedby="entry-description"><p class="entry-kicker">A managerial economics investigation</p><p class="entry-location">LAKE GARDA, ITALY · HOTEL SOLE NASCENTE</p><h1 id="mode-title">Take a seat.<br>Make your case.</h1><p id="entry-description">Enter the hotel, meet the team and gather your evidence. Work out the pricing decision yourself, with your workbook at the table.</p><div class="entry-steps" aria-label="Your investigation"><span>01 <b>Ask questions</b></span><span>02 <b>Do the calculations</b></span><span>03 <b>Make your case</b></span></div><button type="button" class="entry-start" data-mode="free">Enter the town <span aria-hidden="true">→</span></button><p class="entry-resume">${state.mode ? 'Your saved investigation will continue where you left off.' : 'Your calculations and notes are saved in this browser.'}</p><a class="entry-brief" href="student-case.html" target="_blank" rel="noopener">Read the student case brief ↗</a><p class="entry-optional">The hotel is the main case. Bakery, wine and street exercises are optional.</p></section><p class="entry-footer">HOTEL SOLE NASCENTE <span>Investigate. Calculate. Decide.</span></p></section>`;
 }
 function feedback(actor, message) { state[actor === 'bakery' ? 'breakfast' : actor].feedback = message; save(); render(); }
 function handleForm(form) {
   const values = Object.fromEntries(new FormData(form));
-  const reflectionActor = form.dataset.form.match(/^(hotel|bakery|winery)-reflect$/)?.[1];
+  if (form.dataset.form.startsWith('case-hotel-')) {
+    const result = evaluateCaseHotel(form.dataset.form, values, state.caseHotel);
+    if (!result) return;
+    state.caseHotel.feedback = result.feedback;
+    state.caseHotel.feedbackOk = !!result.accepted;
+    if (result.accepted) {
+      delete state.drafts[form.dataset.form];
+      delete state.caseHotel.editing;
+    }
+    record('case_work', 'hotel', result.feedback, { form: form.dataset.form, values });
+    render(); return;
+  }
+  const reflectionActor = form.dataset.form.match(/^(bakery|winery)-reflect$/)?.[1];
   if (reflectionActor) {
     const reflection = String(values.reflection || '').trim();
     if (reflection.length < 25) return feedback(reflectionActor, 'Use the result to explain what you would keep or revise.');
-    const decision = reflectionActor === 'bakery' ? state.breakfast.decision : reflectionActor === 'hotel' ? state.hotel.decision : state.winery;
-    if (!decision) return;
+    const decision = reflectionActor === 'bakery' ? state.breakfast.decision : state.winery;
+    if (!decision || (reflectionActor === 'winery' && !decision.choice)) return;
     decision.reflection = reflection;
+    delete state.drafts[form.dataset.form];
     record('reflection', reflectionActor, reflection);
     return feedback(reflectionActor, 'Saved: your post-result reflection is in the notebook.');
   }
-  if (form.dataset.form === 'hotel-elasticity-reflect') {
-    const reflection = String(values.reflection || '').trim();
-    if (reflection.length < 20) return feedback('hotel', 'Tell Lucia what the elasticity result means and what it cannot prove about profit.');
-    if (!state.hotel.elasticity) return;
-    state.hotel.elasticity.reflection = reflection;
-    record('reflection', 'hotel', reflection, { exercise: 'elasticity' });
-    return feedback('hotel', 'Saved: your elasticity advice is in the notebook.');
-  }
   switch (form.dataset.form) {
-    case 'hotel-model': {
-      const intercept = Number(values.intercept), slope = Number(values.slope);
-      const correct = SCENARIO.hotel.demand;
-      state.hotel.proposals.push({ intercept, slope, at: new Date().toISOString() });
-      record('model_proposal', 'hotel', `P(Q) = ${fmt(intercept)} + (${fmt(slope)})Q`, { intercept, slope });
-      if (slope >= 0) return feedback('hotel', 'A higher price was associated with fewer requested rooms. Recheck the sign of the slope.');
-      if (Math.abs(slope - correct.slope) > .08) return feedback('hotel', 'Check the slope: divide the change in price by the change in requested rooms.');
-      if (Math.abs(intercept - correct.intercept) > 2) return feedback('hotel', 'Your slope is close. Substitute either observation to check the intercept.');
-      state.hotel.model = { intercept, slope }; record('milestone', 'hotel', 'Demand function proposed from two comparable, uncensored observations');
-      return feedback('hotel', 'Good: the two examples fit P(Q) = 262 − (4/3)Q. Next, find marginal revenue.');
-    }
-    case 'hotel-mr': {
-      const slope = Number(values.slope);
-      const expected = 2 * SCENARIO.hotel.demand.slope;
-      record('mr_proposal', 'hotel', `MR Q coefficient: ${fmt(slope)}`, { slope });
-      if (!Number.isFinite(slope) || Math.abs(slope - expected) > .08) return feedback('hotel', 'MR has the same intercept as demand, but its Q coefficient is twice the demand slope. Keep the negative sign.');
-      state.hotel.mr = { intercept: SCENARIO.hotel.demand.intercept, slope, at: new Date().toISOString() };
-      record('milestone', 'hotel', `Marginal revenue function checked: MR(Q) = ${fmt(state.hotel.mr.intercept)} + (${fmt(slope)})Q`, state.hotel.mr);
-      return feedback('hotel', `Good: your marginal revenue function is ready. Now use demand and the ${SCENARIO.hotel.rooms}-room capacity to set a rate.`);
-    }
-    case 'hotel-test': {
-      const price = Number(values.price), prediction = Number(values.prediction), outcome = hotelAtPrice(price);
-      const result = { ...outcome, prediction, at: new Date().toISOString() };
-      state.hotel.tests.push(result);
-      record('prediction_test', 'hotel', `${eur(price)}: predicted ${fmt(prediction)} requested; model ${fmt(outcome.requested)} requested; ${fmt(outcome.sold)} sold.`, result);
-      const error = Math.abs(prediction - outcome.requested);
-      const msg = outcome.capped ? `Good test: the model requests ${fmt(outcome.requested)} rooms, but sales stop at 80. ${error < 1 ? 'Your demand prediction was close.' : prediction === 80 ? 'You predicted sales rather than requested demand.' : 'Compare your predicted demand with the model result.'}`
-        : `Good test: model demand and rooms sold are both ${fmt(outcome.requested)}. ${error < 1 ? 'Your prediction was close.' : 'Compare your prediction with the model and check the sign of the slope.'}`;
-      return feedback('hotel', msg);
-    }
-    case 'hotel-revise': {
-      const intercept = Number(values.intercept), slope = Number(values.slope), reason = String(values.reason).trim();
-      record('model_revision_attempt', 'hotel', reason, { intercept, slope });
-      if (reason.length < 20) return feedback('hotel', 'Explain what the capacity-limited test taught you in a little more detail.');
-      if (Math.abs(intercept - 262) > 2 || Math.abs(slope + 4/3) > .08) return feedback('hotel', 'Check your revised coefficients against the two comparable observations.');
-      state.hotel.revision = { intercept, slope, reason, at: new Date().toISOString() };
-      record('model_revision', 'hotel', reason, state.hotel.revision);
-      return feedback('hotel', 'Saved: the model remains consistent with the original observations; capped sales need separate interpretation.');
-    }
-    case 'hotel-decide': {
-      const price = Number(values.price), reason = String(values.reason).trim();
-      if (!Number.isFinite(price) || price < 110 || price > 220) return feedback('hotel', 'Choose a room price between €110 and €220.');
-      if (values.profitClaim !== 'no') return feedback('hotel', values.profitClaim === 'yes'
-        ? 'Room revenue is not hotel profit. Ask Lucia about costs, then reconsider this claim.'
-        : 'We cannot identify a profit-maximizing rate without hotel operating costs.');
-      if (reason.length < 20) return feedback('hotel', 'Briefly explain demand, capacity, and why room revenue is not profit.');
-      const result = hotelAtPrice(price), best = revenueBestHotel();
-      const predictions = {
-        requested: Number(values.predictedRequested), revenue: Number(values.predictedRevenue)
-      };
-      if (Object.values(predictions).some(value => !Number.isFinite(value))) return feedback('hotel', 'Enter a valid number for each prediction.');
-      const marginalRevenue = SCENARIO.hotel.demand.intercept + 2 * SCENARIO.hotel.demand.slope * result.requested;
-      const gap = best.revenue - result.revenue;
-      const message = gap < 15 ? 'This is near the feasible room-revenue maximum. Profit remains unknown without costs.'
-        : `It earns about ${eur(gap)} less room revenue than the feasible revenue-best rate. Other objectives or costs could still matter.`;
-      const differences = [
-        ['requested rooms', predictions.requested, result.requested, 1],
-        ['room revenue', predictions.revenue, result.revenue, 15]
-      ].filter(([, predicted, actual, tolerance]) => Math.abs(predicted - actual) > tolerance).map(([label]) => label);
-      state.hotel.decision = { ...result, marginalRevenue, predictions, reason, message, at: new Date().toISOString() };
-      record('decision', 'hotel', `${eur(price)} per room; predicted ${fmt(predictions.requested)} requested and ${eur(predictions.revenue)} revenue; model ${fmt(result.sold)} sold and ${eur(result.revenue)} room revenue. ${reason}`, state.hotel.decision);
-      if (state.winery.choice) {
-        const revised = wineOutcome(state.winery.choice, SCENARIO.wine, dinnerBottles());
-        if (revised.bottles !== state.winery.bottles) {
-          state.winery = { ...state.winery, ...revised, needsReview: true, reflection: '', feedback: '' };
-          record('linked_forecast_revision', 'winery', `Room forecast changed the wine requirement to ${revised.bottles} bottles. Recalculate the order.`, revised);
-        }
-      }
-      return feedback('hotel', `Saved: ${differences.length ? `Recheck your ${differences.join(', ')} against the revealed result. ` : 'Your predictions were close. '}${message}`);
-    }
-    case 'hotel-elasticity': {
-      const example = hotelAtPrice(SCENARIO.hotel.referencePrice);
-      const value = Number(values.value);
-      const expectedRevenue = example.capped || Math.abs(example.elasticity) < .99 ? 'rise' : Math.abs(example.elasticity) > 1.01 ? 'fall' : 'steady';
-      record('elasticity_attempt', 'hotel', `At ${eur(example.price)}: predicted ${fmt(value)}; requests ${values.direction}; room revenue ${values.revenueDirection}.`, { value, direction: values.direction, revenueDirection: values.revenueDirection });
-      if (!Number.isFinite(value) || Math.abs(value - example.elasticity) > .12) return feedback('hotel', `Use (1 / demand slope) × (price / requested rooms). At ${eur(example.price)}, divide by ${fmt(example.requested)} requested rooms and keep the negative sign.`);
-      if (values.direction !== 'fewer') return feedback('hotel', 'A negative elasticity means a higher price leads to fewer room requests.');
-      if (values.revenueDirection !== expectedRevenue) return feedback('hotel', example.capped
-        ? 'Capacity still limits sales at this rate. For a small increase, consider whether the hotel can keep selling all rooms.'
-        : `At this rate, |elasticity| is ${Math.abs(example.elasticity) > 1 ? 'above' : 'below'} 1. Compare the percentage fall in requests with the percentage rise in price. Room revenue is not profit.`);
-      state.hotel.elasticity = { price: example.price, requested: example.requested, value: example.elasticity, submitted: value, direction: values.direction, revenueDirection: values.revenueDirection, reflection: '', at: new Date().toISOString() };
-      record('elasticity_interpretation', 'hotel', `At ${eur(example.price)}, elasticity ${fmt(example.elasticity)}: requests fall and room revenue would ${expectedRevenue} after a small price rise.`, state.hotel.elasticity);
-      return feedback('hotel', 'Good: you calculated elasticity and interpreted its effect on room requests and revenue. Now give Lucia your advice.');
-    }
     case 'bakery-test': {
-      const bakers = Number(values.bakers), prediction = Number(values.prediction);
+      const bakers = Number(values.bakers), prediction = numericInput(values.prediction);
+      if (!has('bakery', ['order', 'cost', 'one', 'two', 'three'])) return feedback('bakery', 'Collect the order, costs and crew observations first.');
       const plan = SCENARIO.breakfast.plans.find(p => p.bakers === bakers);
       if (!plan) return;
       const previousRolls = SCENARIO.breakfast.plans.find(p => p.bakers === bakers - 1)?.rolls ?? 0;
       const extraOutput = plan.rolls - previousRolls;
-      const predictions = { rolls: Number(values.predictedRolls), extraOutput: Number(values.predictedExtra), orderCost: Number(values.predictedCost), served: prediction };
-      if (Object.values(predictions).some(value => !Number.isFinite(value))) return feedback('bakery', 'Enter a valid number for each calculation.');
+      const predictions = { extraOutput: numericInput(values.predictedExtra), orderCost: numericInput(values.predictedCost), served: prediction };
+      if (Object.values(predictions).some(value => !Number.isFinite(value)) || !Number.isInteger(predictions.extraOutput) || !Number.isInteger(predictions.served)) return feedback('bakery', 'Enter whole roll and guest counts, and a valid order cost.');
       const outcome = bakeryOutcome(plan);
-      const errors = [['rolls produced', predictions.rolls, outcome.rolls], ['extra output', predictions.extraOutput, extraOutput], ['order cost', predictions.orderCost, outcome.orderCost], ['guests served', predictions.served, outcome.served]].filter(([, predicted, actual]) => Math.abs(predicted - actual) > .1).map(([label]) => label);
+      const errors = [['extra output', predictions.extraOutput, extraOutput], ['order cost', predictions.orderCost, outcome.orderCost], ['guests served', predictions.served, outcome.served]].filter(([, predicted, actual]) => Math.abs(predicted - actual) > .02).map(([label]) => label);
       const result = { ...outcome, extraOutput, predictions, prediction, verified: errors.length === 0, at: new Date().toISOString() };
+      if (result.verified) delete state.drafts[form.dataset.form];
       state.breakfast.runs.push(result);
-      record('prediction_test', 'bakery', `${bakers} bakers: predicted ${fmt(predictions.rolls)} rolls, ${fmt(predictions.extraOutput)} extra, ${eur(predictions.orderCost)} cost, ${fmt(prediction)} served; model ${result.rolls} rolls, ${extraOutput} extra, ${eur(result.orderCost)} cost, ${result.served} served.`, result);
-      return feedback('bakery', `${errors.length ? 'Check' : 'Good test'}: ${bakers} baker${bakers > 1 ? 's' : ''} produce ${result.rolls} rolls; the added baker contributes ${extraOutput}. Cost is ${eur(result.orderCost)} and ${result.served} guests are served. ${errors.length ? `Recheck your ${errors.join(', ')} and re-test this plan before deciding.` : 'Your calculations were close.'}`);
+      record('prediction_test', 'bakery', `${bakers} bakers: predicted ${fmt(predictions.extraOutput)} extra rolls, ${eur(predictions.orderCost)} cost, ${fmt(prediction)} served. ${errors.length ? 'Recheck the calculations before this plan is verified.' : `Verified: ${result.rolls} rolls, ${extraOutput} extra, ${eur(result.orderCost)} cost, ${result.served} served.`}`, result);
+      return feedback('bakery', errors.length ? `Recheck your ${errors.join(', ')} against the crew observations, unit costs and order size. Re-test before deciding.` : `Good test: ${bakers} bakers produce ${result.rolls} rolls; extra output ${extraOutput}, cost ${eur(result.orderCost)}, ${result.served} guests served.`);
     }
     case 'bakery-decide': {
-      const bakers = Number(values.bakers), reason = String(values.reason).trim();
+      const bakers = Number(values.bakers), reason = String(values.reason || '').trim();
+      if (!SCENARIO.breakfast.plans.every(plan => state.breakfast.runs.some(run => run.verified && run.bakers === plan.bakers))) return feedback('bakery', 'Correctly test all three crews before choosing.');
+      if (!SCENARIO.breakfast.plans.some(plan => plan.bakers === bakers)) return feedback('bakery', 'Choose one of the listed crews.');
       if (reason.length < 25) return feedback('bakery', 'Explain why the extra output is or is not worth its extra cost.');
+      delete state.drafts[form.dataset.form];
       const result = bakeryOutcome(SCENARIO.breakfast.plans.find(p => p.bakers === bakers));
       state.breakfast.decision = { ...result, reason, at: new Date().toISOString() };
       record('decision', 'bakery', `${bakers} bakers; ${result.served} guests served; ${eur(result.contribution)} contribution. ${reason}`, state.breakfast.decision);
@@ -459,18 +464,20 @@ function handleForm(form) {
       return feedback('bakery', `Saved: your plan serves ${result.served}/60 guests. ${result.contribution === best ? 'It has the highest contribution of these three plans.' : `A different plan reaches ${eur(best)} contribution; compare marginal benefit and cost.`}`);
     }
     case 'winery-decide': {
-      const choice = values.choice, reason = String(values.reason).trim();
+      const choice = values.choice, reason = String(values.reason || '').trim();
+      if (!has('winery', ['options', 'stock', 'forecast'])) return feedback('winery', 'Collect prices, stock and forecast assumptions first.');
       if (!['house','mixed'].includes(choice)) { toast('Choose one wine plan.'); return; }
       if (reason.length < 25) { toast('Explain cost, availability, and remaining uncertainty.'); return; }
       const outcome = wineOutcome(choice, SCENARIO.wine, dinnerBottles());
-      const predictions = { estate: Number(values.predictedEstate), house: Number(values.predictedHouse), cost: Number(values.predictedCost) };
-      if (Object.values(predictions).some(value => !Number.isFinite(value))) { toast('Enter valid quantities and purchase cost.'); return; }
-      const errors = [['estate bottles', predictions.estate, outcome.estate], ['house bottles', predictions.house, outcome.house], ['purchase cost', predictions.cost, outcome.cost]].filter(([, predicted, actual]) => Math.abs(predicted - actual) > .1).map(([label]) => label);
+      const predictions = { estate: numericInput(values.predictedEstate), house: numericInput(values.predictedHouse), cost: numericInput(values.predictedCost) };
+      if (Object.values(predictions).some(value => !Number.isFinite(value)) || !Number.isInteger(predictions.estate) || !Number.isInteger(predictions.house)) { toast('Enter whole bottle quantities and a valid purchase cost.'); return; }
+      const errors = [['estate bottles', predictions.estate, outcome.estate], ['house bottles', predictions.house, outcome.house], ['purchase cost', predictions.cost, outcome.cost]].filter(([, predicted, actual]) => Math.abs(predicted - actual) > .02).map(([label]) => label);
       if (errors.length) {
-        record('purchase_check', 'winery', `${choice} plan: predicted ${predictions.estate} estate + ${predictions.house} house at ${eur(predictions.cost)}; required ${outcome.estate} estate + ${outcome.house} house at ${eur(outcome.cost)}.`, { predictions, outcome });
-        return feedback('winery', `Check your ${errors.join(', ')}. This plan needs ${outcome.estate} estate and ${outcome.house} house bottles at ${eur(outcome.cost)}. Recalculate before saving the order.`);
+        record('purchase_check', 'winery', `${choice} plan: predicted ${predictions.estate} estate + ${predictions.house} house at ${eur(predictions.cost)}; calculation not yet verified.`, { predictions, outcome });
+        return feedback('winery', `Check your ${errors.join(', ')}. Use the dinner forecast, bottle-sharing assumption, stock limit and unit prices. Recalculate before saving the order.`);
       }
       state.winery = { choice, reason, ...outcome, predictions, needsReview: false, feedback: 'Saved. Your purchase calculations were close.', at: new Date().toISOString() };
+      delete state.drafts[form.dataset.form];
       record('decision', 'winery', `${choice} plan; predicted ${eur(predictions.cost)}, purchase cost ${eur(outcome.cost)}. ${reason}`, state.winery);
       toast(`Wine order checked · ${eur(outcome.cost)} purchase cost`); render(); return;
     }
@@ -479,11 +486,13 @@ function handleForm(form) {
 main.addEventListener('submit', e => {
   if (!e.target.matches('[data-form]')) return;
   e.preventDefault();
+  if (e.target.dataset.form === 'free-question') { const question = new FormData(e.target).get('question'); e.target.querySelector('button[type="submit"]').disabled = true; askFree(question); return; }
   const name = e.target.dataset.form;
+  captureDraft(e.target);
   const draft = [...e.target.elements].filter(input => input.name).map(input => ({ name: input.name, value: input.value, checked: input.checked, type: input.type }));
   handleForm(e.target);
   const replacement = main.querySelector(`[data-form="${name}"]`);
-  const message = state.actor === 'bakery' ? state.breakfast.feedback : state[state.actor]?.feedback;
+  const message = state.actor === 'hotel' ? state.caseHotel.feedback : state.actor === 'bakery' ? state.breakfast.feedback : state[state.actor]?.feedback;
   if (replacement?.closest('details') && message && !/^(Good|Saved)/.test(message)) replacement.closest('details').open = true;
   if (replacement && message && !/^(Good|Saved)/.test(message)) for (const field of draft) {
     const input = replacement.elements.namedItem(field.name);
@@ -505,6 +514,7 @@ function updateScratch(event) {
   if (output) output.textContent = scratchResult(state.actor).text;
 }
 main.addEventListener('input', e => {
+  captureDraft(e.target.closest('form'));
   updateScratch(e);
   if (e.target.matches('[data-price-slider], [data-price-input]')) {
     const slider = main.querySelector('[data-price-slider]');
@@ -516,13 +526,38 @@ main.addEventListener('input', e => {
     main.querySelector('[data-hotel-preview]').textContent = hotelPricePreview(value);
   }
 });
-main.addEventListener('change', updateScratch);
+main.addEventListener('input', e => { if (e.target.matches('[data-student-name]')) { state.studentName = e.target.value.slice(0, 80); save(); } });
+main.addEventListener('change', e => { updateScratch(e); captureDraft(e.target.closest('form')); });
 main.addEventListener('click', e => {
+  const review = e.target.closest('[data-case-step]');
+  if (review && state.caseHotel[review.dataset.caseStep]) {
+    const step = review.dataset.caseStep;
+    const result = state.caseHotel[step];
+    const formName = { demand: 'case-hotel-demand', mr: 'case-hotel-mr', elasticity: 'case-hotel-elasticity', interpretation: 'case-hotel-advice' }[step];
+    if (!state.drafts[formName] && step === 'demand') state.drafts[formName] = { intercept: result.intercept, slope: result.slope };
+    if (!state.drafts[formName]) state.drafts[formName] = step === 'interpretation' ? { ...result, predictedRequested: result.requested, predictedSold: result.sold, predictedRevenue: result.revenue } : { ...result };
+    state.caseHotel.editing = step;
+    state.caseHotel.feedback = '';
+    state.actor = 'hotel'; state.view = 'hotel'; state.overlay = 'workspace';
+    save(); render(); return;
+  }
+  const mode = e.target.closest('[data-mode]'); if (mode) { entryOpen = false; state.mode = 'free'; record('mode', 'game', 'Started free-text conversations'); render(); return; }
   const view = e.target.closest('[data-view]'); if (view) { go(view.dataset.view); return; }
   const place = e.target.closest('[data-visit]'); if (place) { visit(place.dataset.visit); return; }
-  const questionButton = e.target.closest('[data-question]'); if (questionButton) { question(state.actor, questionButton.dataset.question); return; }
+  const street = e.target.closest('[data-street]'); if (street) { openStreet(street.dataset.street); return; }
+  const streetChoiceButton = e.target.closest('[data-street-choice]'); if (streetChoiceButton) { chooseStreet(streetChoiceButton.dataset.streetChoice); return; }
+  const person = e.target.closest('[data-person]'); if (person) { talkRoomPerson(person.dataset.person); return; }
   const color = e.target.closest('[data-color]'); if (color) { state.player.color = color.dataset.color; save(); render(); return; }
+  const starter = e.target.closest('[data-starter]');
+  if (starter) {
+    const input = main.querySelector('#free-question-input'); if (!input) return;
+    input.value = `Could you tell me about ${starter.dataset.starter}?`;
+    state.questionDrafts[state.roomPeople[state.actor]] = input.value; save();
+    input.focus(); input.setSelectionRange(input.value.length, input.value.length); return;
+  }
   const action = e.target.closest('[data-action]'); if (!action) return;
+  if (action.dataset.action === 'change-mode') { state.mode = null; save(); render(); return; }
+  if (action.dataset.action === 'finish-review') { delete state.caseHotel.editing; state.caseHotel.feedback = ''; save(); render(); return; }
   if (action.dataset.action === 'close-overlay') { closeOverlay(); return; }
   if (action.dataset.action === 'workspace') { openWorkspace(); return; }
   if (action.dataset.action === 'dialogue') { openDialogue(); return; }
@@ -540,26 +575,40 @@ main.addEventListener('click', e => {
     main.querySelector('[data-scratch-field="notes"]').value = pad.notes;
     save(); return;
   }
-  if (action.dataset.action === 'talk') { town?.interact(); return; }
   if (action.dataset.action === 'hint') {
-    const actor = state.actor, elasticityPart = actor === 'hotel' && !!state.hotel.decision?.reflection;
-    const key = elasticityPart ? 'hotelElasticity' : actor;
+    const actor = state.actor, stage = actor === 'hotel' ? caseHotelStage(state.caseHotel) : null;
+    const key = stage ? `hotel-${stage}` : actor;
     state.hints[key] = Math.min(3, (state.hints[key] || 0) + 1);
-    record('hint', actor, `Used ${elasticityPart ? 'elasticity ' : ''}hint ${state.hints[key]}`); render(); return;
+    record('hint', actor, `Used ${stage ? `${stage} ` : ''}hint ${state.hints[key]}`); render(); return;
   }
+  if (action.dataset.action === 'print') { window.print(); return; }
   if (action.dataset.action === 'export') {
-    const blob = new Blob([JSON.stringify({ scenario: SCENARIO.label, exportedAt: new Date().toISOString(), state }, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = 'sole-bay-notebook.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const blob = new Blob([JSON.stringify({ scenario: SCENARIO.label, exportedAt: new Date().toISOString(), student: state.studentName || '', state }, null, 2)], { type: 'application/json' });
+    const slug = String(state.studentName || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = slug ? `sole-bay-notebook-${slug}.json` : 'sole-bay-notebook.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 });
-document.querySelector('.tabs').addEventListener('click', e => { const button = e.target.closest('[data-view]'); if (button) go(button.dataset.view); });
-window.addEventListener('keydown', e => {
-  if (state.view !== 'town' || !state.overlay || (e.target instanceof Element && e.target.closest('input, textarea, select'))) return;
-  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) e.preventDefault();
-  if (e.key === 'Escape') { closeOverlay(); return; }
-  if (state.overlay !== 'dialogue' || !['1', '2', '3'].includes(e.key)) return;
-  const choice = suggestedQuestions(state.actor)[Number(e.key) - 1];
-  if (choice) question(state.actor, choice);
+document.querySelector('.tabs').addEventListener('click', e => {
+  if (e.target.closest('[data-action="workspace"]')) { openWorkspace(); return; }
+  const button = e.target.closest('[data-view]'); if (button) go(button.dataset.view);
 });
-document.querySelector('#restart').addEventListener('click', () => { if (!confirm('Restart this simulation? This clears all saved interviews, tests, and decisions on this device.')) return; localStorage.removeItem(KEY); state = blank(); render(); toast('New simulation started'); });
+window.addEventListener('keydown', e => {
+  if (entryOpen || !state.mode) {
+    if (e.key === 'Tab') {
+      const controls=[...main.querySelectorAll('.entry-card button, .entry-card a')];
+      const first=controls[0],last=controls.at(-1);
+      if (first && (!main.contains(document.activeElement) || (e.shiftKey && document.activeElement===first) || (!e.shiftKey && document.activeElement===last))) { e.preventDefault();(e.shiftKey?last:first).focus(); }
+    }
+    return;
+  }
+  if (!['town', ...ROOM_IDS].includes(state.view) || !state.overlay) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeOverlay(); return; }
+  const dialog=main.querySelector('[role="dialog"]');
+  if (e.key === 'Tab' && dialog) {
+    const controls=[...dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex="0"]')].filter(el=>el.getClientRects().length);
+    const first=controls[0],last=controls.at(-1);
+    if (first && (!dialog.contains(document.activeElement) || (e.shiftKey && document.activeElement===first) || (!e.shiftKey && document.activeElement===last))) {e.preventDefault();(e.shiftKey?last:first).focus();}
+  }
+});
+document.querySelector('#restart').addEventListener('click', () => { if (!confirm('Restart this simulation? This clears all saved interviews, tests, and decisions on this device.')) return; localStorage.removeItem(KEY); conversations.clear(); pendingQuestions.clear(); conversationId=crypto.randomUUID(); state = blank(); entryOpen = true; render(); toast('New simulation started'); });
 render();

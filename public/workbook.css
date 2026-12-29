@@ -1,0 +1,153 @@
+/* Hotel workbook: one clear card per step, equations with inline inputs. Loaded last. */
+.mini-workspace .mini-task{padding:22px 28px 32px;background:#fbfaf5}
+.mini-task > *{max-width:760px;margin-left:auto;margin-right:auto}
+
+/* Stepper */
+.mini-task .wb-steps{display:flex!important;gap:6px;border:0;margin:0 auto 10px;padding:0;counter-reset:none}
+.mini-task .wb-step{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:9px 10px;border:1px solid #d9e1d8;border-radius:8px;background:#fff;color:#71857f;font:600 12.5px/1.2 inherit;text-align:left;border-bottom-width:1px!important}
+.mini-task .wb-step b{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1.5px solid currentColor;font-size:11px}
+.mini-task .wb-step span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini-task .wb-step.active{border-color:#3c6e63;color:#1f4a43;box-shadow:inset 0 -3px 0 #bd684e;background:#fff}
+.mini-task .wb-step.done{color:#2c6b5c;cursor:pointer}
+.mini-task .wb-step.done b{background:#3f8a72;border-color:#3f8a72;color:#fff}
+.mini-task button.wb-step.done:hover{background:#eef5f0}
+.wb-context{font-size:12px!important;color:#6c7f79;margin:0 auto 14px!important}
+
+/* Card */
+.wb-card{background:#fff;border:1px solid #dde4dc;border-radius:12px;padding:22px 24px 20px;box-shadow:0 1px 2px #1d362f0d}
+.wb-card header{margin-bottom:16px}
+.wb-kicker{margin:0 0 4px!important;font-size:11px!important;letter-spacing:.08em;text-transform:uppercase;color:#8a6a4e;font-weight:650}
+.wb-card h2{margin:0 0 6px;font-size:22px!important;font-weight:600;color:#1f3d38}
+.wb-card header p:last-child{margin:0;color:#4b605a;font-size:14px!important;line-height:1.5}
+
+/* Given data */
+.wb-given{width:100%;border-collapse:separate;border-spacing:0;margin:0 0 16px;font-size:13.5px;border:1px solid #e3e9e2;border-radius:8px;overflow:hidden}
+.wb-given caption{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6c7f79;padding:0 0 6px;font-weight:650}
+.wb-given th,.wb-given td{padding:8px 12px;text-align:left;border-top:1px solid #eef2ed}
+.wb-given thead th{border-top:0;background:#f4f7f2;color:#55695f;font-size:12px;font-weight:600}
+.wb-given td{font-variant-numeric:tabular-nums;font-weight:600;color:#1f3d38}
+.wb-given tr.missing td{color:#9a6a4e;font-weight:500;font-style:italic}
+.wb-given-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:0 0 16px;padding:10px 14px;background:#f4f7f2;border-radius:8px;font-size:13px;color:#55695f}
+.wb-given-line code{font-size:14px;color:#1f3d38;font-weight:600}
+.wb-tip{margin:-6px 0 14px!important;font-size:13px!important;color:#8a5a3e}
+
+/* Equation rows with inline inputs */
+.wb-form{display:grid;gap:12px}
+.wb-equation{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 10px;padding:14px 16px;border:1px dashed #c9d5cb;border-radius:10px;background:#fbfcf9}
+.wb-term,.wb-op,.wb-fixed{font:500 18px/42px ui-serif,Georgia,serif;color:#1f3d38;white-space:nowrap}
+.wb-op{color:#6c7f79}
+.wb-fixed{padding:0 4px;background:#eef3ec;border-radius:6px;line-height:42px}
+.wb-slot{display:grid;gap:3px;width:150px}
+.wb-slot input{height:42px;width:100%;border:1.5px solid #8fa89f;border-radius:8px;background:#fff;padding:0 10px;font:600 17px inherit;color:#17332e;font-variant-numeric:tabular-nums;text-align:center}
+.wb-slot input:focus,.wb-flow input:focus,.wb-explain textarea:focus{outline:none;border-color:#2e6f62;box-shadow:0 0 0 3px #2e6f6222}
+.wb-slot small{font-size:11px;color:#6c7f79;text-align:center;line-height:1.3}
+.wb-note{margin:0!important;font-size:12.5px!important;color:#6c7f79}
+
+/* Rate test: price → requested → sold → revenue */
+.wb-flow{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0;padding:0}
+.wb-flow li{position:relative}
+.wb-flow li + li::before{content:'→';position:absolute;left:-10px;top:30px;transform:translateX(-50%);color:#9aaaa3;font-size:13px}
+.wb-flow .field{margin:0;font-size:12px!important;color:#55695f;font-weight:600}
+.wb-flow input{height:42px;border-radius:8px!important;border:1.5px solid #8fa89f!important;font:600 16px inherit!important;text-align:center;font-variant-numeric:tabular-nums}
+.wb-explain{margin:2px 0 0!important;font-size:13px!important;font-weight:600;color:#33504a}
+.wb-explain textarea{min-height:96px;border-radius:8px!important;border:1.5px solid #b5c6bd!important;padding:10px 12px!important;font:400 14px/1.5 inherit!important}
+.wb-form select{height:40px;border-radius:8px!important}
+
+.wb-actions{display:flex;align-items:center;gap:10px;margin-top:2px}
+.wb-actions .button{padding:11px 18px;font-size:14px;border-radius:8px}
+
+/* Feedback */
+.wb-feedback{margin:16px 0 0!important;padding:11px 14px;border-radius:8px;font-size:13.5px!important;line-height:1.45}
+.wb-feedback.ok{background:#e9f4ee;color:#1f5a4a;border:1px solid #bcdccb}
+.wb-feedback.ok::before{content:'✓ ';font-weight:700}
+.wb-feedback.retry{background:#fbf1e8;color:#7a4a2c;border:1px solid #ecd2bd}
+.wb-link{margin-top:14px;background:none;border:0;padding:0;color:#2c6b5c;font:600 13px inherit;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+
+/* Hint row under the card */
+.mini-task > .button-row{margin-top:12px}
+.mini-task > .button-row .button.secondary{background:transparent;border-color:#c9d5cb;border-radius:8px;font-size:13px}
+.mini-task > .hint-box{border-radius:8px;font-size:13px!important}
+
+/* Completed */
+.wb-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.wb-summary div{padding:10px 12px;border-radius:8px;background:#f4f7f2}
+.wb-summary dt{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#6c7f79}
+.wb-summary dd{margin:2px 0 0;font-size:17px;font-weight:600;color:#1f3d38;font-variant-numeric:tabular-nums}
+.wb-done blockquote{margin:0 0 12px;padding:10px 14px;border-left:3px solid #c9d5cb;color:#33504a;font-size:14px;line-height:1.5}
+
+@media(max-width:700px){
+  .mini-workspace .mini-task{padding:14px 12px 28px}
+  .mini-task .wb-step{padding:7px 6px;gap:5px;font-size:11px}
+  .mini-task .wb-step span{display:none}
+  .mini-task .wb-step.active span{display:inline}
+  .wb-card{padding:16px 14px}
+  .wb-card h2{font-size:19px!important}
+  .wb-slot{width:calc(50% - 30px);min-width:110px}
+  .wb-term,.wb-op,.wb-fixed{font-size:16px}
+  .wb-flow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wb-flow li + li::before{display:none}
+  .wb-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.wb-card > .wb-feedback.ok:first-child{margin:-6px 0 16px!important}
+@media(max-width:700px){.mini-task .wb-step.active{flex:3}}
+.wb-slot input::-webkit-outer-spin-button,.wb-slot input::-webkit-inner-spin-button,.wb-flow input::-webkit-outer-spin-button,.wb-flow input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.wb-slot input,.wb-flow input{-moz-appearance:textfield;appearance:textfield}
+.wb-flow li + li::before{left:-5px;top:33px}
+@media(max-width:700px){
+  .wb-equation{padding:12px;gap:6px 8px}
+  .wb-equation > .wb-term:first-child{flex-basis:100%;line-height:1.4}
+  .wb-slot{flex:1 1 90px;width:auto;min-width:0}
+  .wb-term,.wb-op,.wb-fixed{line-height:42px}
+}
+
+/* Optional extensions (bakery, wine) in the same card style */
+.wb-ext .stage-badge{display:block;margin:0 0 4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8a6a4e;font-weight:650}
+.wb-ext h2{margin:0 0 6px;font-size:22px!important;font-weight:600;color:#1f3d38}
+.wb-ext h3{font-size:17px;font-weight:600;color:#1f3d38;margin:4px 0 6px}
+.wb-ext > p,.wb-ext form > p{font-size:14px!important;line-height:1.5;color:#4b605a}
+.wb-ext .muted{font-size:12.5px!important;color:#6c7f79}
+.wb-ext .step-list{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.wb-ext .step{align-items:center;padding:5px 10px 5px 6px;border:1px solid #dde4dc;border-radius:999px;background:#fbfcf9;font-size:12.5px}
+.wb-ext .step b{width:20px;height:20px}
+.wb-ext .step.done{border-color:#bcdccb;background:#e9f4ee}
+.wb-ext .observation-table,.wb-ext .data-table{font-size:13px!important;border:1px solid #e3e9e2;border-radius:8px;border-collapse:separate;border-spacing:0;overflow:hidden}
+.wb-ext .observation-table th,.wb-ext .data-table th{background:#f4f7f2;font-size:11px}
+.wb-ext .observation-table td,.wb-ext .data-table td{font-variant-numeric:tabular-nums;font-weight:600;color:#1f3d38}
+.wb-ext form{display:grid;gap:4px;padding:14px 16px;margin:12px 0;border:1px dashed #c9d5cb;border-radius:10px;background:#fbfcf9}
+.wb-ext .field{font-size:12.5px!important;font-weight:600;color:#33504a}
+.wb-ext .field input,.wb-ext .field select,.wb-ext .field textarea{height:auto;min-height:40px;border:1.5px solid #8fa89f;border-radius:8px;font-size:15px;padding:8px 10px}
+.wb-ext .field textarea{min-height:90px;font-size:14px;line-height:1.5}
+.wb-ext form > .button,.wb-ext form .button{justify-self:start;padding:11px 18px;font-size:14px;border-radius:8px;margin-top:6px}
+.wb-ext .choice-card{border-radius:10px;padding:12px 14px;background:#fff}
+.wb-ext .notice{border-radius:8px;border-left-width:3px;font-size:13.5px!important;line-height:1.45;padding:11px 14px}
+.wb-ext .feedback{margin:14px 0 0;padding:11px 14px;border-radius:8px;font-size:13.5px;font-weight:500;line-height:1.45;background:#fbf1e8;color:#7a4a2c;border:1px solid #ecd2bd}
+.wb-ext .feedback.good{background:#e9f4ee;color:#1f5a4a;border-color:#bcdccb}
+.wb-ext .prior-tests{border:1px solid #e3e9e2;border-radius:8px;padding:0 12px}
+.wb-ext .prior-tests summary{font-size:13px}
+.wb-ext .post-result-reflection{border-top:0;padding:14px 16px}
+.wb-ext .button-row{margin-top:14px}
+.wb-ext details > summary{cursor:pointer;font-size:13px;color:#2c6b5c}
+
+/* Notebook report */
+.nb-id .field{margin:0;font-size:13px;font-weight:600}
+.nb-id small{font-weight:400;color:#6c7f79}
+.nb-id input{max-width:420px;height:40px;border-radius:8px!important;font-size:15px!important}
+.nb-steps{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:12px}
+.nb-step{display:flex;gap:12px;align-items:flex-start}
+.nb-step > b{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1.5px solid #b5c6bd;color:#71857f;font-size:12px;margin-top:2px}
+.nb-step.done > b{background:#3f8a72;border-color:#3f8a72;color:#fff}
+.nb-step h3{margin:0 0 4px;font-size:15px;font-weight:600;color:#1f3d38}
+.nb-step p{margin:0 0 6px}
+.nb-report blockquote,.nb-ext blockquote{margin:6px 0;padding:8px 12px;border-left:3px solid #c9d5cb;background:#fbfcf9;color:#33504a;font-size:14px;line-height:1.5}
+.nb-person + .nb-person,.nb-ext + .nb-ext{margin-top:14px;padding-top:12px;border-top:1px solid #e3e9e2}
+.nb-person h3,.nb-ext h3{margin:0 0 6px;font-size:15px;font-weight:600;color:#1f3d38}
+.nb-sub{margin-top:20px}
+.nb-log summary{cursor:pointer;font-weight:600;color:#2c6b5c}
+.nb-foot{margin-top:14px;font-size:12px}
+@media print{.nb-log,.nb-id small{display:none!important}.nb-id input{border:0!important;padding:0!important;font-weight:600}}
+/* Readable headers for the bakery and wine workbooks (dark text was sitting on a dark band) */
+.in-game .business-bakery .mini-head{background:#f4ece5!important;border-bottom:3px solid #b9805c}
+.in-game .business-winery .mini-head{background:#f1ecf2!important;border-bottom:3px solid #8a6a92}
+.debrief-chart svg{max-width:680px}
+.debrief-chart figcaption{max-width:680px}
+.nb-id{margin-bottom:16px}

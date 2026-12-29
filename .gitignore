@@ -1,0 +1,8 @@
+node_modules/
+test-artifacts/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+.claude/settings.local.json
