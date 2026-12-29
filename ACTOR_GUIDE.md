@@ -15,7 +15,7 @@ The active scenario remains the instructor-selected 80-room EUR demonstration fr
 | 7 | Actors supply raw case information; mathematical methods and hints belong to the workspace. |
 | 8 | Requests at a new price return the actor's own observation, never a forecast calculated for the student. |
 | 9 | Revenue, elasticity and MR checking belongs to the workspace. |
-| 10 | API replies use distinct professional voices. |
+| 10 | API replies use the background, manner and guiding questions in `server/actor-guides.js`. |
 | 11 | Replies normally contain one to three sentences. |
 | 12 | Vague follow-ups suggest two topics. |
 | 13 | Each actor remembers the current page session; reload or restart clears conversation memory. Notebook evidence remains saved. |
@@ -33,7 +33,7 @@ Elena supplies capacity and acknowledges missing operating costs. Neither income
 
 ## API and state handling
 
-`server/role-cards.js` builds an actor-specific card from the canonical factual observations. It includes a professional voice, responsibilities, two suggested topics, permitted facts, disclosure rules and colleagues' job titles. It never includes another actor's numerical observation or the answer key. `server/actor-api.js` lets the model interpret the question, select relevant evidence and compose its own response. It does not pass a predetermined answer to rephrase.
+`server/role-cards.js` builds an actor-specific card from the canonical factual observations. It includes the character guide from `server/actor-guides.js` (background, manner, small-talk example and guiding questions), responsibilities, two suggested topics, permitted facts, disclosure rules and colleagues' job titles. It never includes another actor's numerical observation or the answer key. `server/actor-api.js` lets the model interpret the question, select relevant evidence and compose its own response. It does not pass a predetermined answer to rephrase.
 
 The Responses request uses strict structured output with `answer`, `factIds` and `kind`. The server checks role-owned IDs, at most two facts per response, numerical evidence, a complete own observation, comparable conditions, missing costs, brief answers and calculation boundaries. Lucia's single complete point credits both the price and bookings milestones. Unsupported or rejected output uses clearly labelled case facts. These checks cover tested failure patterns; a funded conversational pilot remains necessary for semantic and style evaluation.
 
