@@ -45,7 +45,7 @@ Case versions 1/2 are archived before restarting hotel work under version 3. Old
 
 ## Offline mode and usage controls
 
-`ACTOR_API_MODE` defaults to `offline`. In this mode no provider call is made even if `OPENAI_API_KEY` exists. `live` must be explicitly selected later. Test-only `mock` transport can be injected by the local test harness, but cannot be enabled through the production environment or a student request. It never uses the default external fetch implementation.
+When `ACTOR_API_MODE` is unset, the AI is live if `OPENAI_API_KEY` has a value and offline otherwise. In `offline` mode no provider call is made even if `OPENAI_API_KEY` exists. Test-only `mock` transport can be injected by the local test harness, but cannot be enabled through the production environment or a student request. It never uses the default external fetch implementation.
 
 The key stays server-side. Never put it in source or the browser. `.env.example` contains names/defaults only; actual `.env` files are ignored by Git. The normal start command reads environment variables, not an automatic .env loader.
 

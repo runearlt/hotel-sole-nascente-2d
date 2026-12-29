@@ -20,7 +20,7 @@ npm ci
 npm run start:offline        # http://127.0.0.1:8174/, pre-written staff replies, no API key needed
 ```
 
-`npm start` runs the production server. It stays offline unless `ACTOR_API_MODE=live` and `OPENAI_API_KEY` are set.
+`npm start` runs the production server. The AI staff are on when `OPENAI_API_KEY` is set, unless `ACTOR_API_MODE=offline`.
 
 ## Test
 
@@ -39,7 +39,7 @@ Environment settings on Render:
 
 | Key | Value |
 | --- | --- |
-| `ACTOR_API_MODE` | `live` for AI staff, `offline` for pre-written replies |
+| `ACTOR_API_MODE` | `live` for AI staff, `offline` for pre-written replies; if unset, live whenever a key is present |
 | `OPENAI_API_KEY` | A working key with credit (secret; never commit it) |
 | `OPENAI_MODEL` | `gpt-5-mini` |
 | `ACTOR_TRUST_PROXY` | `1` (per-student rate limits behind Render's proxy) |

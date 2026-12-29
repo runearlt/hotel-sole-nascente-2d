@@ -87,6 +87,9 @@ test('offline mode blocks provider calls even with a configured key',async()=>{
   const reply=await converse(body,{mode:'offline',key:'fake-configured-key',fetcher:()=>{called++;}});
   assert.equal(called,0);assert.equal(reply.reason,'offline_mode');
   assert.equal(runtimeConfig({}).mode,'offline');assert.throws(()=>runtimeConfig({ACTOR_API_MODE:'mock'}));
+  assert.equal(runtimeConfig({OPENAI_API_KEY:'fake'}).mode,'live');assert.equal(runtimeConfig({OPENAI_API_KEY:'  '}).mode,'offline');
+  assert.equal(runtimeConfig({OPENAI_API_KEY:'fake',ACTOR_API_MODE:'offline'}).mode,'offline');
+  assert.equal(runtimeConfig({RENDER:'true'}).trustProxy,true);assert.equal(runtimeConfig({}).trustProxy,false);assert.equal(runtimeConfig({RENDER:'true',ACTOR_TRUST_PROXY:'0'}).trustProxy,false);
   await assert.rejects(converse(body,{mode:'mock'}),/injected test transport/);
   const child=spawnSync(process.execPath,['--import','./tests/no-paid-calls.mjs','tests/live-actor-api.mjs'],{encoding:'utf8'});
   assert.equal(child.status,2);assert.match(child.stderr,/disabled.*credits/s);
@@ -94,7 +97,7 @@ test('offline mode blocks provider calls even with a configured key',async()=>{
 
 test('wire request uses role schema and no provider storage or answer key',async()=>{
   let captured;
-  const reply=await converse(body,{mode:'live',key:'unit-test-only',config,model:'gpt-5-mini',usage:new UsageControl(config),fetcher:async(url,options)=>{captured=JSON.parse(options.body);return providerResponse(point,['price']);}});
+  const reply=await converse(body,{mode:'live',key:' unit-test-only\n',config,model:'gpt-5-mini',usage:new UsageControl(config),fetcher:async(url,options)=>{assert.equal(options.headers.Authorization,'Bearer unit-test-only');captured=JSON.parse(options.body);return providerResponse(point,['price']);}});
   assert.equal(reply.source,'model'); // Protocol test double only; no network call.
   assert.equal(captured.store,false);assert.equal(captured.text.format.type,'json_schema');
   assert.equal(captured.max_output_tokens,800);assert.doesNotMatch(captured.instructions,/190|\b54\b|262|196\.5/);
