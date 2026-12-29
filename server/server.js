@@ -36,7 +36,7 @@ export async function converse(body, options={}) {
     const response=await fetcher('https://api.openai.com/v1/responses', {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({model,instructions,input:prepared.input,max_output_tokens:config.maxOutputTokens,text:{format:prepared.format,...(model==='gpt-5-mini'?{verbosity:'low'}:{})},...(model==='gpt-5-mini'?{reasoning:{effort:'minimal'}}:{}),store:false}),
+      body: JSON.stringify({model,instructions,input:prepared.input,max_output_tokens:config.maxOutputTokens,text:{format:prepared.format},...(model==='gpt-6.1-terra'?{reasoning:{effort:'none'}}:{}),store:false}),
       signal
     });
     requestId=response.headers?.get?.('x-request-id')||null;

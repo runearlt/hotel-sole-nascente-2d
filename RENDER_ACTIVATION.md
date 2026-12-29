@@ -10,7 +10,7 @@
 | Key | Value while unfunded |
 | --- | --- |
 | `ACTOR_API_MODE` | `offline` |
-| `OPENAI_MODEL` | `gpt-5-mini` |
+| `OPENAI_MODEL` | `gpt-6.1-terra` |
 | `ACTOR_TIMEOUT_MS` | `15000` |
 | `ACTOR_MAX_OUTPUT_TOKENS` | `800` |
 | `ACTOR_MAX_CALLS_PER_DAY` | `400` |

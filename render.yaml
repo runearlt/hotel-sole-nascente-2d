@@ -11,7 +11,7 @@ services:
       - key: ACTOR_API_MODE
         value: live
       - key: OPENAI_MODEL
-        value: gpt-5-mini
+        value: gpt-6.1-terra
       - key: ACTOR_MAX_CALLS_PER_DAY
         value: "400"
       - key: ACTOR_TRUST_PROXY

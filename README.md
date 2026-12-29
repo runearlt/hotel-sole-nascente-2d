@@ -41,7 +41,7 @@ Environment settings on Render:
 | --- | --- |
 | `ACTOR_API_MODE` | `live` for AI staff, `offline` for pre-written replies; if unset, live whenever a key is present |
 | `OPENAI_API_KEY` | A working key with credit (secret; never commit it) |
-| `OPENAI_MODEL` | `gpt-5-mini` |
+| `OPENAI_MODEL` | `gpt-6.1-terra` |
 | `ACTOR_TRUST_PROXY` | `1` (per-student rate limits behind Render's proxy) |
 | `ACTOR_MAX_CALLS_PER_DAY` | `400` |
 

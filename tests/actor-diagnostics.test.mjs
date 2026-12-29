@@ -13,7 +13,7 @@ test('missing configuration is distinguishable from a model reply', async () => 
 });
 test('accepted model output reports the configured model and provider request ID', async () => {
   const reply = await converse(body, {mode:'mock',key:'fake',fetcher:async()=>modelResponse('At €170 per room for one night, 69 rooms were requested.')});
-  assert.equal(reply.source,'mock'); assert.equal(reply.model,'gpt-5-mini'); assert.equal(reply.requestId,'mock_request_not_live');
+  assert.equal(reply.source,'mock'); assert.equal(reply.model,'gpt-6.1-terra'); assert.equal(reply.requestId,'mock_request_not_live');
 });
 test('rejected model output is reported rather than silently mislabelled as AI', async () => {
   const reply = await converse(body, {mode:'mock',key:'fake',fetcher:async()=>modelResponse('P=262-(4/3)Q.')});

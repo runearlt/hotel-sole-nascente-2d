@@ -97,10 +97,11 @@ test('offline mode blocks provider calls even with a configured key',async()=>{
 
 test('wire request uses role schema and no provider storage or answer key',async()=>{
   let captured;
-  const reply=await converse(body,{mode:'live',key:' unit-test-only\n',config,model:'gpt-5-mini',usage:new UsageControl(config),fetcher:async(url,options)=>{assert.equal(options.headers.Authorization,'Bearer unit-test-only');captured=JSON.parse(options.body);return providerResponse(point,['price']);}});
+  const reply=await converse(body,{mode:'live',key:' unit-test-only\n',config,model:'gpt-6.1-terra',usage:new UsageControl(config),fetcher:async(url,options)=>{assert.equal(options.headers.Authorization,'Bearer unit-test-only');captured=JSON.parse(options.body);return providerResponse(point,['price']);}});
   assert.equal(reply.source,'model'); // Protocol test double only; no network call.
   assert.equal(captured.store,false);assert.equal(captured.text.format.type,'json_schema');
   assert.equal(captured.max_output_tokens,800);assert.doesNotMatch(captured.instructions,/190|\b54\b|262|196\.5/);
+  assert.deepEqual(captured.reasoning,{effort:'none'}); // Default reasoning would use up the 800-token reply limit.
 });
 
 test('truncated, refused and invalid JSON output fall back honestly',async()=>{
