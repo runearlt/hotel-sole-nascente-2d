@@ -8,7 +8,7 @@ export function runtimeConfig(env=process.env) {
   // Adding OPENAI_API_KEY is enough to switch the AI on; an explicit ACTOR_API_MODE=offline still switches it off.
   const mode=env.ACTOR_API_MODE || (String(env.OPENAI_API_KEY||'').trim() ? 'live' : 'offline');
   if (!['offline','live'].includes(mode)) throw new Error('ACTOR_API_MODE must be offline or live.');
-  return {mode,model:env.OPENAI_MODEL||'gpt-5-mini',
+  return {mode,model:env.OPENAI_MODEL||'gpt-6.1-terra',
     timeoutMs:integer(env,'ACTOR_TIMEOUT_MS',15000,100,30000),
     maxOutputTokens:integer(env,'ACTOR_MAX_OUTPUT_TOKENS',800,200,1600),
     callsPerDay:integer(env,'ACTOR_MAX_CALLS_PER_DAY',400,1,100000),
